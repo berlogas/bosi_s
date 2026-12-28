@@ -144,6 +144,20 @@ async def _query(client, researcher, session_id, **payload) -> dict:
     return response.json()
 
 
+async def _wait_task(client, researcher, task_id: str) -> dict:
+    """Дождаться фоновой задачи через /api/tasks/{id}, как это делает UI."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + 10.0
+    while True:
+        status = await client.get(f"/api/tasks/{task_id}", headers=researcher)
+        body = status.json()
+        if body["status"] in ("done", "error", "cancelled"):
+            assert body["status"] == "done", body.get("error")
+            return body["result"]
+        assert loop.time() < deadline, "фоновая задача зависла"
+        await asyncio.sleep(0.01)
+
+
 async def _quick(client, researcher, **payload) -> dict:
     """Быстрый вопрос: отдать его фоном и дождаться результата задачи.
 
@@ -156,18 +170,79 @@ async def _quick(client, researcher, **payload) -> dict:
         json={"query": "Что такое CTD?", "k": 10, **payload},
     )
     assert response.status_code == 200, response.text
-    task_id = response.json()["task_id"]
+    return await _wait_task(client, researcher, response.json()["task_id"])
 
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + 10.0
-    while True:
-        status = await client.get(f"/api/tasks/{task_id}", headers=researcher)
-        body = status.json()
-        if body["status"] in ("done", "error", "cancelled"):
-            assert body["status"] == "done", body.get("error")
-            return body["result"]
-        assert loop.time() < deadline, "фоновая задача зависла"
-        await asyncio.sleep(0.01)
+
+def _track_sessions(monkeypatch) -> list:
+    """Запоминает сессии БД, созданные фабрикой после установки патча."""
+    import app.db.session as session_module
+
+    created: list = []
+    original = session_module.get_session_factory
+
+    def tracking_factory(*args, **kwargs):
+        factory = original(*args, **kwargs)
+
+        def make(*factory_args, **factory_kwargs):
+            session = factory(*factory_args, **factory_kwargs)
+            created.append(session)
+            return session
+
+        return make
+
+    monkeypatch.setattr(session_module, "get_session_factory", tracking_factory)
+    return created
+
+
+async def _capture_answer_session(monkeypatch) -> list:
+    """Спай на RagFusionService.answer: складывает переданную сессию."""
+    from app.services.rag_service import RagFusionService
+
+    used: list = []
+    original_answer = RagFusionService.answer
+
+    async def spy(self, db, *args, **kwargs):
+        used.append(db)
+        return await original_answer(self, db, *args, **kwargs)
+
+    monkeypatch.setattr(RagFusionService, "answer", spy)
+    return used
+
+
+async def test_query_async_background_uses_own_db_session(
+    client, researcher, session_id, seeded, monkeypatch
+) -> None:
+    """Фоновая задача не переиспользует сессию запроса, которую FastAPI закроет."""
+    created = _track_sessions(monkeypatch)
+    used = await _capture_answer_session(monkeypatch)
+
+    response = await client.post(
+        "/api/chat/query-async",
+        headers=researcher,
+        json={"session_id": session_id, "query": "хлорофилл-а и метод GF/F"},
+    )
+    assert response.status_code == 200, response.text
+    result = await _wait_task(client, researcher, response.json()["task_id"])
+
+    assert result["answer"]
+    assert created, "сессия запроса должна создаваться"
+    assert used, "RagFusionService.answer должен вызываться фоновой задачей"
+    assert used[0] is not created[0], "фон обязан открыть собственную сессию БД"
+
+
+async def test_quick_query_background_uses_own_db_session(
+    client, researcher, seeded, monkeypatch
+) -> None:
+    """Быстрый вопрос тоже не делит сессию с закрытым HTTP-запросом."""
+    created = _track_sessions(monkeypatch)
+    used = await _capture_answer_session(monkeypatch)
+
+    result = await _quick(client, researcher, no_cache=True)
+
+    assert result["answer"]
+    assert created, "сессия запроса должна создаваться"
+    assert used, "RagFusionService.answer должен вызываться фоновой задачей"
+    assert used[0] is not created[0], "фон обязан открыть собственную сессию БД"
 
 
 # --------------------------------------------------------------------------- hybrid

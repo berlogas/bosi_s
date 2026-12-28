@@ -20,13 +20,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.core.errors import NotFoundError
 from app.core.leases import leases
 from app.core.security import get_current_user, require_researcher
-from app.db.models import SearchMode, User
+from app.db.models import ResearchSession, SearchMode, User
 from app.db.repositories import messages as messages_repo
 from app.db.repositories.sessions import ensure_writable
 from app.db.repositories.users import audit, get_owned_session, touch_session
-from app.db.session import get_db
+from app.db.session import atomic, get_db, get_session_factory
 from app.schemas.api import (
     ChatQueryRequest,
     ChatQueryResponse,
@@ -230,59 +231,80 @@ async def chat_query_async(
     session = get_owned_session(db, payload.session_id, user)
     ensure_writable(session)
 
+    # Фоновая задача живёт дольше запроса: get_db() закрывает сессию запроса
+    # сразу после ответа, а SQLAlchemy Session не потокобезопасен. Поэтому в
+    # тело передаём только простые значения, а сессию и объекты читаем заново
+    # в собственной сессии (см. generate_section_async в api/projects.py).
+    session_key = session.id
+    user_key = user.id
+    query = payload.query
+    mode = payload.mode
+    k = payload.k or 10
+    max_sources = payload.max_sources or 5
+    use_cache = not payload.no_cache
+
     async def body(task: Task) -> dict[str, Any]:
         # прогресс по этапам: поиск -> rerank -> LLM -> проверки -> сохранение.
         # Этапы внутри fusion передаются колбэком on_stage=task.set_stage:
         # без них строка прогресса замирает на 20%, пока LLM считает ответ.
-        task.set_stage(20, "поиск по глобальной базе и сессии")
-        fusion = RagFusionService()
-        result = await fusion.answer(
-            db,
-            query=payload.query,
-            session_id=session.id,
-            mode=payload.mode,
-            k=payload.k or 10,
-            max_sources=payload.max_sources or 5,
-            use_cache=not payload.no_cache,
-            on_stage=task.set_stage,
-        )
-        task.set_stage(95, "сохранение ответа")
-        messages_repo.save_exchange(
-            db,
-            user=user,
-            question=payload.query,
-            answer=result.answer.formatted_answer,
-            session_id=session.id,
-            mode=payload.mode,
-            sources=result.sources,
-            cost=result.answer.cost,
-            duration_seconds=result.answer.seconds,
-            token_counts=result.answer.token_counts,
-            checks=result.checks,
-        )
-        touch_session(
-            db,
-            session,
-            action_type="chat",
-            action_label=f"Вопрос: {payload.query[:60]}",
-            snapshot={"tab": "chat"},
-        )
-        leases.touch(session.id, 600)
-        return {
-            "answer": result.answer.formatted_answer,
-            "sources": result.sources,
-            "references": result.references,
-            "from_cache": result.from_cache,
-            "stats": result.stats,
-            "base_empty": result.answer.base_empty,
-        }
+        bg_db = get_session_factory()()
+        try:
+            bg_user = bg_db.get(User, user_key)
+            bg_session = bg_db.get(ResearchSession, session_key)
+            if bg_user is None or bg_session is None:
+                raise NotFoundError("Пользователь или сессия не найдены")
+            task.set_stage(20, "поиск по глобальной базе и сессии")
+            fusion = RagFusionService()
+            result = await fusion.answer(
+                bg_db,
+                query=query,
+                session_id=session_key,
+                mode=mode,
+                k=k,
+                max_sources=max_sources,
+                use_cache=use_cache,
+                on_stage=task.set_stage,
+            )
+            task.set_stage(95, "сохранение ответа")
+            with atomic(bg_db):
+                messages_repo.save_exchange(
+                    bg_db,
+                    user=bg_user,
+                    question=query,
+                    answer=result.answer.formatted_answer,
+                    session_id=session_key,
+                    mode=mode,
+                    sources=result.sources,
+                    cost=result.answer.cost,
+                    duration_seconds=result.answer.seconds,
+                    token_counts=result.answer.token_counts,
+                    checks=result.checks,
+                )
+                touch_session(
+                    bg_db,
+                    bg_session,
+                    action_type="chat",
+                    action_label=f"Вопрос: {query[:60]}",
+                    snapshot={"tab": "chat"},
+                )
+            leases.touch(session_key, 600)
+            return {
+                "answer": result.answer.formatted_answer,
+                "sources": result.sources,
+                "references": result.references,
+                "from_cache": result.from_cache,
+                "stats": result.stats,
+                "base_empty": result.answer.base_empty,
+            }
+        finally:
+            bg_db.close()
 
     task = tasks.submit(
         body,
         kind="chat",
         title=f"Вопрос: {payload.query[:50]}",
-        user_id=user.id,
-        session_id=session.id,
+        user_id=user_key,
+        session_id=session_key,
     )
     audit(
         db,
@@ -316,63 +338,81 @@ async def quick_query(
     # ответ считается минуты, а UI показывал только спиннер — без этапов, без
     # отмены и без возможности уйти со вкладки и вернуться. Теперь путь тот
     # же, что у вопроса по сессии (`POST /query-async`).
+    #
+    # Фоновая задача переживает запрос: сессию, пользователя и audit пишем
+    # в собственной сессии, а в замыкание попадают только простые значения.
+    user_key = user.id
+    query = payload.query
+    k = payload.k or 10
+    max_sources = payload.max_sources or 5
+    use_cache = not payload.no_cache
+    client_ip = _ip(request)
+
     async def body(task: Task) -> dict[str, Any]:
         # Этапы приходят колбэком on_stage: без них строка прогресса замирает
         # на 20%, пока LLM считает ответ.
-        task.set_stage(20, "поиск по глобальной базе")
-        fusion = RagFusionService()
-        result = await fusion.answer(
-            db,
-            query=payload.query,
-            session_id=None,
-            mode=SearchMode.global_only,
-            k=payload.k or 10,
-            max_sources=payload.max_sources or 5,
-            use_cache=not payload.no_cache,
-            on_stage=task.set_stage,
-        )
-
-        if not result.from_cache:
-            task.set_stage(95, "сохранение в историю")
-            messages_repo.save_exchange(
-                db,
-                user=user,
-                question=payload.query,
-                answer=result.answer.formatted_answer,
+        bg_db = get_session_factory()()
+        try:
+            bg_user = bg_db.get(User, user_key)
+            if bg_user is None:
+                raise NotFoundError("Пользователь не найден")
+            task.set_stage(20, "поиск по глобальной базе")
+            fusion = RagFusionService()
+            result = await fusion.answer(
+                bg_db,
+                query=query,
                 session_id=None,
                 mode=SearchMode.global_only,
-                sources=result.sources,
-                cost=result.answer.cost,
-                duration_seconds=result.answer.seconds,
-                token_counts=result.answer.token_counts,
-                checks=result.checks,
+                k=k,
+                max_sources=max_sources,
+                use_cache=use_cache,
+                on_stage=task.set_stage,
             )
-            messages_repo.trim_quick_history(db, user.id)
 
-        audit(
-            db,
-            action="chat.quick_query",
-            actor=user,
-            target_type="collection",
-            target_id="global",
-            ip=_ip(request),
-            sources=len(result.sources),
-            from_cache=result.from_cache,
-            seconds=result.answer.seconds,
-        )
+            with atomic(bg_db):
+                if not result.from_cache:
+                    task.set_stage(95, "сохранение в историю")
+                    messages_repo.save_exchange(
+                        bg_db,
+                        user=bg_user,
+                        question=query,
+                        answer=result.answer.formatted_answer,
+                        session_id=None,
+                        mode=SearchMode.global_only,
+                        sources=result.sources,
+                        cost=result.answer.cost,
+                        duration_seconds=result.answer.seconds,
+                        token_counts=result.answer.token_counts,
+                        checks=result.checks,
+                    )
+                    messages_repo.trim_quick_history(bg_db, user_key)
 
-        return {
-            "answer": result.answer.formatted_answer,
-            "sources": result.sources,
-            "references": result.references,
-            "query": payload.query,
-            "from_cache": result.from_cache,
-            "stats": result.stats,
-            "base_empty": result.answer.base_empty,
-        }
+                audit(
+                    bg_db,
+                    action="chat.quick_query",
+                    actor=bg_user,
+                    target_type="collection",
+                    target_id="global",
+                    ip=client_ip,
+                    sources=len(result.sources),
+                    from_cache=result.from_cache,
+                    seconds=result.answer.seconds,
+                )
+
+            return {
+                "answer": result.answer.formatted_answer,
+                "sources": result.sources,
+                "references": result.references,
+                "query": query,
+                "from_cache": result.from_cache,
+                "stats": result.stats,
+                "base_empty": result.answer.base_empty,
+            }
+        finally:
+            bg_db.close()
 
     task = tasks.submit(
-        body, kind="chat", title=f"Быстрый вопрос: {payload.query[:50]}", user_id=user.id
+        body, kind="chat", title=f"Быстрый вопрос: {payload.query[:50]}", user_id=user_key
     )
     audit(
         db,

@@ -58,16 +58,16 @@ CONFIRM_PHRASES: dict[str, str] = {
 # но полагаться на каскады при массовом DELETE нельзя — они не срабатывают
 # так предсказуемо и не дают посчитать строки).
 _TABLE_ORDER: tuple[str, ...] = (
-    "messages",             # FK -> research_sessions, users
-    "document_links",       # FK -> documents, projects, research_sessions
-    "project_versions",     # FK -> projects, research_sessions, users
-    "documents",            # FK -> research_sessions, users
-    "projects",             # FK -> research_sessions
-    "research_sessions",    # FK -> users
-    "document_chunks",      # состояние PaperQA, внешних FK нет
-    "refresh_tokens",       # FK -> users
-    "audit_log",            # внешних FK нет (actor_user_id — простой столбец)
-    "users",                # корень
+    "messages",  # FK -> research_sessions, users
+    "document_links",  # FK -> documents, projects, research_sessions
+    "project_versions",  # FK -> projects, research_sessions, users
+    "documents",  # FK -> research_sessions, users
+    "projects",  # FK -> research_sessions
+    "research_sessions",  # FK -> users
+    "document_chunks",  # состояние PaperQA, внешних FK нет
+    "refresh_tokens",  # FK -> users
+    "audit_log",  # внешних FK нет (actor_user_id — простой столбец)
+    "users",  # корень
 )
 
 _SCOPE_TABLES: dict[str, tuple[str, ...]] = {
@@ -116,8 +116,7 @@ class ResetPlan:
             "scope": self.scope,
             "tables": self.tables,
             "rows": self.rows,
-            "paths": [{"path": p.path, "files": p.files, "bytes": p.bytes}
-                      for p in self.paths],
+            "paths": [{"path": p.path, "files": p.files, "bytes": p.bytes} for p in self.paths],
             "files": self.files,
             "total_bytes": self.total_bytes,
             "kept_paths": self.kept_paths,
@@ -186,8 +185,9 @@ def tables_for(scope: str) -> tuple[str, ...]:
     return _tables_for(scope)
 
 
-def wipe_paths(settings: Settings, *, include_models: bool = False
-               ) -> tuple[list[Path], list[Path]]:
+def wipe_paths(
+    settings: Settings, *, include_models: bool = False
+) -> tuple[list[Path], list[Path]]:
     """Каталоги к удалению и каталоги, которые бережём.
 
     Кэш моделей (HF_HOME/TORCH_HOME) лежит внутри data_dir и по умолчанию
@@ -199,10 +199,13 @@ def wipe_paths(settings: Settings, *, include_models: bool = False
     # но перечисляем явно: иначе сброс оставил бы осиротевшие файлы на диске.
     # inbox НЕ трогаем: это bind-mount на каталог пользователя, там могут
     # лежать ещё не загруженные файлы — их удаление неожиданно и необратимо.
-    candidates: list[Path] = [settings.sessions_dir, settings.documents_dir,
-                              settings.resolved_library_dir,
-                              settings.resolved_rejected_dir,
-                              settings.resolved_pqa_home]
+    candidates: list[Path] = [
+        settings.sessions_dir,
+        settings.documents_dir,
+        settings.resolved_library_dir,
+        settings.resolved_rejected_dir,
+        settings.resolved_pqa_home,
+    ]
     if include_models:
         # Явное согласие на удаление кэша моделей: после этого оффлайн-контур
         # не сможет считать эмбеддинги, пока модель не скачана заново.
@@ -225,8 +228,7 @@ def wipe_paths(settings: Settings, *, include_models: bool = False
 def ensure_allowed(settings: Settings) -> str | None:
     """Причина запрета сброса или None. В prod — только явным разрешением."""
     if settings.environment == "prod" and not settings.allow_destructive_reset:
-        return ("сброс состояния в prod запрещён: установите "
-                "ALLOW_DESTRUCTIVE_RESET=true в .env")
+        return "сброс состояния в prod запрещён: установите ALLOW_DESTRUCTIVE_RESET=true в .env"
     return None
 
 
@@ -356,8 +358,7 @@ def _record_audit(
     try:
         from app.db.repositories.users import audit
 
-        audit(db, action="admin.reset", actor=actor, target_type="state",
-              target_id=scope, **meta)
+        audit(db, action="admin.reset", actor=actor, target_type="state", target_id=scope, **meta)
     except Exception:
         # Откат обязателен: после ошибки flush сессия нерабочая (PendingRollbackError),
         # и сброс упал бы на ровном месте. Причину — в лог, сброс продолжаем.
@@ -411,8 +412,9 @@ def run_reset(
         if deleted.get("audit_log"):
             # scope=all: таблица очищена вместе с прежними записями — вернём
             # свежую запись о самом сбросе, иначе он не останется в истории.
-            _record_audit(session, scope=scope, actor=actor,
-                          meta={**audit_meta, "after_wipe": True})
+            _record_audit(
+                session, scope=scope, actor=actor, meta={**audit_meta, "after_wipe": True}
+            )
         # 3. Файлы.
         freed = 0
         removed: list[str] = []
@@ -421,8 +423,9 @@ def run_reset(
             if not path.exists():
                 continue
             if not include_models and (
-                    _is_within(path, settings.resolved_hf_home)
-                    or _is_within(path, settings.resolved_torch_home)):
+                _is_within(path, settings.resolved_hf_home)
+                or _is_within(path, settings.resolved_torch_home)
+            ):
                 log.warning("Каталог %s пропущен при сбросе: кэш моделей", path)
                 continue
             try:
@@ -440,10 +443,12 @@ def run_reset(
         if owns_session:
             session.close()
 
-    log.warning("Сброс выполнен: scope=%s строк=%d каталогов=%d",
-                scope, sum(deleted.values()), len(removed))
-    return ResetResult(plan=plan, dry_run=False, deleted_tables=deleted,
-                       deleted_paths=removed, freed_bytes=freed)
+    log.warning(
+        "Сброс выполнен: scope=%s строк=%d каталогов=%d", scope, sum(deleted.values()), len(removed)
+    )
+    return ResetResult(
+        plan=plan, dry_run=False, deleted_tables=deleted, deleted_paths=removed, freed_bytes=freed
+    )
 
 
 __all__ = [

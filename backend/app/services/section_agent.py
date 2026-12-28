@@ -50,8 +50,8 @@ class QualityReport:
     citations_ok: bool = True
     dangling_citations: list[int] = field(default_factory=list)
     unused_sources: list[int] = field(default_factory=list)
-    grounding_score: float | None = None      # 0-1, LLM-judged
-    completeness_score: float | None = None   # 0-1, covers question aspects
+    grounding_score: float | None = None  # 0-1, LLM-judged
+    completeness_score: float | None = None  # 0-1, covers question aspects
     style_compliance: dict[str, bool] = field(default_factory=dict)
     terminology_consistency: dict[str, str] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
@@ -130,7 +130,7 @@ class SectionAgent:
         self.registry = registry or get_registry()
         self.max_iterations = max_iterations
         self.project = project
-        
+
         # Базовые пороги (перекрываются настройками проекта если project передан)
         self._base_quality_thresholds = quality_thresholds or {
             "grounding": 0.7,
@@ -196,9 +196,17 @@ class SectionAgent:
 
         if not sources:
             return self._create_empty_version(
-                db, section_plan, project, session, user,
-                question, notes, language, style_guide_text, journal_style,
-                "Недостаточно материала: в контексте проекта не найдено релевантных источников"
+                db,
+                section_plan,
+                project,
+                session,
+                user,
+                question,
+                notes,
+                language,
+                style_guide_text,
+                journal_style,
+                "Недостаточно материала: в контексте проекта не найдено релевантных источников",
             )
 
         # 3. Итеративный цикл генерации
@@ -211,7 +219,10 @@ class SectionAgent:
             iteration += 1
             log.info(
                 "SectionAgent: iteration %s/%s for section '%s'",
-                iteration, self.max_iterations, section_plan.name)
+                iteration,
+                self.max_iterations,
+                section_plan.name,
+            )
 
             # Обновляем заметки с фидбеком от предыдущей итерации
             effective_notes = self._combine_notes(notes, critique_feedback)
@@ -265,9 +276,9 @@ class SectionAgent:
                 style_guide_text=style_guide_text,
                 journal_style=journal_style,
                 sources_used=[
-                    {"index": s["index"], "dockey": s.get("dockey"),
-                     "title": s.get("title")}
-                    for s in sources],
+                    {"index": s["index"], "dockey": s.get("dockey"), "title": s.get("title")}
+                    for s in sources
+                ],
                 retrieval_mode=mode.value,
                 evidence_k=15,
                 max_sources=10,
@@ -292,6 +303,7 @@ class SectionAgent:
         from pathlib import Path
 
         from app.db.models import Document
+
         document = db.get(Document, project.style_guide_document_id)
         if document is None:
             return None
@@ -357,16 +369,19 @@ class SectionAgent:
         if style_guide_text:
             prompt = (
                 f"{prompt}\n\nТРЕБОВАНИЯ ЖУРНАЛА "
-                f"(документ «Правила оформления»):\n{style_guide_text}")
+                f"(документ «Правила оформления»):\n{style_guide_text}"
+            )
 
         # Вызов LLM через PaperQA2Service с учётом стоимости
         service = self.registry.session_service(session.id)
         text, cost_info = await service.complete_with_cost(
-            prompt, name=f"section_{section_plan.name}")
+            prompt, name=f"section_{section_plan.name}"
+        )
 
         # Валидация цитат
         check = validate_citations(
-            text, len(sources), require_any=citations_required(section_plan.name))
+            text, len(sources), require_any=citations_required(section_plan.name)
+        )
         citation_map = build_citation_map(text, sources)
 
         # Сохраняем стоимость в generation для передачи в _save_version
@@ -405,14 +420,23 @@ class SectionAgent:
 
         if kind is GenerationKind.literature_review:
             return analyses.literature_review_prompt(
-                question or name, sources,
-                word_target=word_target or 1200, style=style, language=language)
+                question or name,
+                sources,
+                word_target=word_target or 1200,
+                style=style,
+                language=language,
+            )
 
         if kind is GenerationKind.data_comparison:
             summaries = self._data_summaries(db, project)
             return analyses.data_comparison_prompt(
-                question or name, summaries, sources,
-                word_target=word_target or 800, style=style, language=language)
+                question or name,
+                summaries,
+                sources,
+                word_target=word_target or 800,
+                style=style,
+                language=language,
+            )
 
         if kind is GenerationKind.discussion:
             # Обсуждение строится на уже написанном: без разделов Results и
@@ -421,26 +445,45 @@ class SectionAgent:
             written = analyses.written_sections(project_sections(project))
             return analyses.discussion_prompt(
                 question or name or "Обсуждение результатов",
-                written, summaries, sources,
-                word_target=word_target or 900, style=style, language=language)
+                written,
+                summaries,
+                sources,
+                word_target=word_target or 900,
+                style=style,
+                language=language,
+            )
 
         if kind is GenerationKind.gap_analysis:
             return analyses.gap_analysis_prompt(
-                question or name, analyses.coverage_line(sources), sources,
-                style=style, language=language)
+                question or name,
+                analyses.coverage_line(sources),
+                sources,
+                style=style,
+                language=language,
+            )
 
         if kind is GenerationKind.report:
             return analyses.report_prompt(
-                analyses.DEFAULT_REPORT_TEMPLATE, sources,
-                question=question, style=style, language=language)
+                analyses.DEFAULT_REPORT_TEMPLATE,
+                sources,
+                question=question,
+                style=style,
+                language=language,
+            )
 
         if kind is GenerationKind.draft_analysis:
             # Сначала детерминированный разбор, модель добавляет комментарий.
             analysis = analyses.analyze_draft(project_sections(project))
             base = build_prompt(
-                name, question, sources, language=language, notes=notes,
-                word_target=word_target, style=style,
-                require_citations=citations_required(name))
+                name,
+                question,
+                sources,
+                language=language,
+                notes=notes,
+                word_target=word_target,
+                style=style,
+                require_citations=citations_required(name),
+            )
             commentary = (
                 "На основе разбора выше напиши краткий комментарий: что исправить "
                 "в первую очередь и почему. Ссылайся на источники [n]."
@@ -463,8 +506,7 @@ class SectionAgent:
             .order_by(Document.created_at)
         ).all()
         documents = [
-            doc for doc, role in rows
-            if getattr(role, "value", role) == ProjectDocRole.data.value
+            doc for doc, role in rows if getattr(role, "value", role) == ProjectDocRole.data.value
         ]
         if not documents:
             return []
@@ -490,9 +532,7 @@ class SectionAgent:
             quality_report.warnings.extend(generation.citation_check.warnings)
 
         # 2. Grounding check (LLM-as-judge)
-        grounding_score = await self._check_grounding(
-            generation.content_md, sources, question
-        )
+        grounding_score = await self._check_grounding(generation.content_md, sources, question)
         quality_report.grounding_score = grounding_score
 
         # 3. Completeness check
@@ -502,23 +542,19 @@ class SectionAgent:
         quality_report.completeness_score = completeness_score
 
         # 4. Style compliance (базовая)
-        style_compliance = self._check_style_compliance(
-            generation.content_md, section_plan
-        )
+        style_compliance = self._check_style_compliance(generation.content_md, section_plan)
         quality_report.style_compliance = style_compliance
 
         # 5. Terminology consistency
-        terminology = await self._check_terminology(
-            generation.content_md, project
-        )
+        terminology = await self._check_terminology(generation.content_md, project)
         quality_report.terminology_consistency = terminology
 
         # Оценка прохождения quality gates
         thresholds = self._get_quality_thresholds()
         passed = (
-            quality_report.citations_ok and
-            (grounding_score or 1.0) >= thresholds["grounding"] and
-            (completeness_score or 1.0) >= thresholds["completeness"]
+            quality_report.citations_ok
+            and (grounding_score or 1.0) >= thresholds["grounding"]
+            and (completeness_score or 1.0) >= thresholds["completeness"]
         )
         quality_report.passed = passed
 
@@ -529,11 +565,13 @@ class SectionAgent:
         if grounding_score is not None and grounding_score < thresholds["grounding"]:
             feedback_parts.append(
                 f"Недостаточное обоснование (grounding={grounding_score:.2f}): "
-                "укрепите утверждения ссылками на источники")
+                "укрепите утверждения ссылками на источники"
+            )
         if completeness_score is not None and completeness_score < thresholds["completeness"]:
             feedback_parts.append(
                 f"Неполнота (completeness={completeness_score:.2f}): "
-                "охватите все аспекты вопроса и указаний автора")
+                "охватите все аспекты вопроса и указаний автора"
+            )
 
         feedback = "\n".join(feedback_parts) if feedback_parts else ""
         needs_revision = not passed and feedback != ""
@@ -556,8 +594,7 @@ class SectionAgent:
 
         # Подготовка источников для промпта
         sources_text = "\n\n".join(
-            f"[{s['index']}] {s.get('title', '')}: {s.get('text', '')[:500]}"
-            for s in sources[:10]
+            f"[{s['index']}] {s.get('title', '')}: {s.get('text', '')[:500]}" for s in sources[:10]
         )
 
         prompt = f"""Оцените, насколько следующий текст раздела обоснован
@@ -584,6 +621,7 @@ class SectionAgent:
             service = self.registry.global_service()
             result = await service.complete(prompt, name="grounding_check")
             import json
+
             data = json.loads(result)
             return float(data.get("score", 0.0))
         except Exception as e:
@@ -617,6 +655,7 @@ class SectionAgent:
             service = self.registry.global_service()
             result = await service.complete(prompt, name="completeness_check")
             import json
+
             data = json.loads(result)
             return float(data.get("score", 0.0))
         except Exception as e:
@@ -632,8 +671,7 @@ class SectionAgent:
         checks = {}
         checks["has_heading"] = content.strip().startswith("#")
         words = len(content.split())
-        checks["word_count_ok"] = (
-            section_plan.word_min <= words <= section_plan.word_max)
+        checks["word_count_ok"] = section_plan.word_min <= words <= section_plan.word_max
         checks["has_citations"] = "[" in content and "]" in content
         return checks
 
@@ -790,7 +828,8 @@ class SectionTranslator:
         # Глоссарий проекта
         glossary = {
             entry.term: entry.translations.get(target_language, entry.term)
-            for entry in project.glossary}
+            for entry in project.glossary
+        }
 
         # Промпт перевода
         prompt = self._build_translation_prompt(
@@ -802,7 +841,8 @@ class SectionTranslator:
 
         service = self.registry.session_service(version.session_id)
         translated_text, cost_info = await service.complete_with_cost(
-            prompt, name="translate_section")
+            prompt, name="translate_section"
+        )
 
         # Создаем новую версию-перевод
         new_version = SectionVersion(
@@ -859,8 +899,8 @@ class SectionTranslator:
         tgt = lang_names.get(target_language, target_language)
 
         glossary_text = (
-            "\n".join(f"- {k} → {v}" for k, v in glossary.items())
-            if glossary else "нет")
+            "\n".join(f"- {k} → {v}" for k, v in glossary.items()) if glossary else "нет"
+        )
 
         return f"""Переведите следующий раздел научной статьи с {src} на {tgt}.
 

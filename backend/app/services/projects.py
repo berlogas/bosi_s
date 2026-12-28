@@ -40,6 +40,7 @@ from app.services.section_agent import SectionAgent, SectionTranslator
 
 log = logging.getLogger("boasi.services.projects")
 
+
 def find_project(db: Session, project_id: str, session_id: str | None = None) -> Project:
     project = db.get(Project, project_id)
     if project is None or (session_id and project.session_id != session_id):
@@ -96,8 +97,7 @@ class ProjectService:
             if not name:
                 continue
             plan = next(
-                (p for p in project.section_plans
-                 if p.name.lower() == name.lower()),
+                (p for p in project.section_plans if p.name.lower() == name.lower()),
                 None,
             )
             word_target = int(item.get("word_target") or 500)
@@ -195,9 +195,7 @@ class ProjectService:
             plan = self.get_or_create_section_plan(db, project, section_name)
 
         version = (
-            db.get(SectionVersion, plan.current_version_id)
-            if plan.current_version_id
-            else None
+            db.get(SectionVersion, plan.current_version_id) if plan.current_version_id else None
         )
         word_count = len((content_md or "").split())
 
@@ -249,10 +247,13 @@ class ProjectService:
         """
         if session.status.value not in {"active", "paused"}:
             from app.core.errors import ConflictError
+
             raise ConflictError("Сессия архивирована — генерация недоступна")
 
         plan = self.get_or_create_section_plan(
-            db, project, section_name,
+            db,
+            project,
+            section_name,
             kind=_plan_kind(kind),
             word_target=word_target,
             notes=notes,
@@ -281,7 +282,9 @@ class ProjectService:
 
     @staticmethod
     def _context_signature(
-        db: Session, project: Project, plan: SectionPlan,
+        db: Session,
+        project: Project,
+        plan: SectionPlan,
     ) -> dict[str, Any]:
         """Снимок того, от чего зависит текст раздела.
 
@@ -295,8 +298,11 @@ class ProjectService:
             .where(DocumentLink.project_id == project.id)
         ).all()
         documents = sorted(
-            ({"dockey": key, "updated_at": ts.isoformat() if ts else ""}
-             for key, ts in rows if key),
+            (
+                {"dockey": key, "updated_at": ts.isoformat() if ts else ""}
+                for key, ts in rows
+                if key
+            ),
             key=lambda item: item["dockey"],
         )
         dependencies: dict[str, str] = {}
@@ -313,7 +319,10 @@ class ProjectService:
         }
 
     def _stamp_context(
-        self, db: Session, project: Project, plan: SectionPlan,
+        self,
+        db: Session,
+        project: Project,
+        plan: SectionPlan,
         version: SectionVersion,
     ) -> None:
         """Записать снимок контекста в параметры созданной версии."""
@@ -324,7 +333,9 @@ class ProjectService:
 
     @staticmethod
     def _outdated_reasons(
-        db: Session, project: Project, plan: SectionPlan,
+        db: Session,
+        project: Project,
+        plan: SectionPlan,
         version: SectionVersion | None,
     ) -> list[str]:
         """Почему текущая версия раздела считается устаревшей."""
@@ -339,8 +350,7 @@ class ProjectService:
             reasons.append("источники изменились")
         if stored.get("dependencies") != actual["dependencies"]:
             reasons.append("зависимости изменились")
-        if any(stored.get(key) != actual[key]
-               for key in ("word_target", "notes", "journal")):
+        if any(stored.get(key) != actual[key] for key in ("word_target", "notes", "journal")):
             reasons.append("настройки раздела изменились")
         return reasons
 
@@ -434,6 +444,7 @@ class ProjectService:
         """
         if session.status.value not in {"active", "paused"}:
             from app.core.errors import ConflictError
+
             raise ConflictError("Сессия архивирована — генерация недоступна")
 
         plans = sorted(project.section_plans, key=lambda p: p.order)
@@ -450,14 +461,15 @@ class ProjectService:
                 on_progress(int(100 * index / max(len(plans), 1)), plan.name)
 
             current = (
-                db.get(SectionVersion, plan.current_version_id)
-                if plan.current_version_id else None
+                db.get(SectionVersion, plan.current_version_id) if plan.current_version_id else None
             )
-            reasons = (["принудительная перегенерация"] if force else
-                       self._outdated_reasons(db, project, plan, current))
+            reasons = (
+                ["принудительная перегенерация"]
+                if force
+                else self._outdated_reasons(db, project, plan, current)
+            )
             if not reasons:
-                results["skipped"].append(
-                    {"section": plan.name, "reason": "up to date"})
+                results["skipped"].append({"section": plan.name, "reason": "up to date"})
                 continue
 
             try:
@@ -477,16 +489,17 @@ class ProjectService:
                     use_cache=False,
                 )
                 self._stamp_context(db, project, plan, version)
-                results["regenerated"].append({
-                    "section": plan.name,
-                    "version_id": version.id,
-                    "word_count": version.word_count,
-                    "reasons": reasons,
-                })
+                results["regenerated"].append(
+                    {
+                        "section": plan.name,
+                        "version_id": version.id,
+                        "word_count": version.word_count,
+                        "reasons": reasons,
+                    }
+                )
             except Exception as e:
                 log.exception("Batch regen failed for section %s", plan.name)
-                results["failed"].append(
-                    {"section": plan.name, "error": str(e)})
+                results["failed"].append({"section": plan.name, "error": str(e)})
 
         if on_progress is not None:
             on_progress(100, "готово")
@@ -545,14 +558,17 @@ class ProjectService:
                 else:
                     warnings.append(
                         f"Раздел '{plan.name}': нет перевода на {target_lang}, "
-                        f"используется {version.language}")
+                        f"используется {version.language}"
+                    )
 
-            sections_output.append({
-                "name": plan.name,
-                "kind": plan.kind.value,
-                "content": content,
-                "word_count": len(content.split()),
-            })
+            sections_output.append(
+                {
+                    "name": plan.name,
+                    "kind": plan.kind.value,
+                    "content": content,
+                    "word_count": len(content.split()),
+                }
+            )
             total_words += len(content.split())
 
             # Собираем цитаты (пересчитываем индексы для единого списка)
@@ -566,12 +582,14 @@ class ProjectService:
         bibliography = []
         for idx in sorted(all_citations.keys()):
             cite = all_citations[idx]
-            bibliography.append({
-                "index": idx,
-                "title": cite.get("title"),
-                "citation": cite.get("citation"),
-                "dockey": cite.get("dockey"),
-            })
+            bibliography.append(
+                {
+                    "index": idx,
+                    "title": cite.get("title"),
+                    "citation": cite.get("citation"),
+                    "dockey": cite.get("dockey"),
+                }
+            )
 
         full_text = "\n\n".join(s["content"] for s in sections_output)
 
@@ -594,17 +612,22 @@ class ProjectService:
         """Сводка по документам с ролью data — для сопоставления с литературой."""
         summary: list[dict[str, Any]] = []
         for document in documents:
-            if document.mime and "csv" not in document.mime and \
-                    not str(document.filename or "").lower().endswith((".csv", ".tsv")):
+            if (
+                document.mime
+                and "csv" not in document.mime
+                and not str(document.filename or "").lower().endswith((".csv", ".tsv"))
+            ):
                 continue
-            summary.append({
-                "id": document.id,
-                "title": document.title,
-                "filename": document.filename,
-                "rows": document.pages,
-                "bytes": document.size_bytes,
-                "citation": document.citation,
-            })
+            summary.append(
+                {
+                    "id": document.id,
+                    "title": document.title,
+                    "filename": document.filename,
+                    "rows": document.pages,
+                    "bytes": document.size_bytes,
+                    "citation": document.citation,
+                }
+            )
         return summary
 
     @staticmethod

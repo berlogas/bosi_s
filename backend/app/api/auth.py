@@ -40,21 +40,29 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 def _client_meta(request: Request) -> dict[str, str | None]:
-    return {"ip": request.client.host if request.client else None,
-            "user_agent": request.headers.get("user-agent")}
+    return {
+        "ip": request.client.host if request.client else None,
+        "user_agent": request.headers.get("user-agent"),
+    }
 
 
 @router.post("/login", response_model=LoginResponse)
-async def login(payload: LoginRequest, request: Request,
-                db: Session = Depends(get_db)) -> LoginResponse:
+async def login(
+    payload: LoginRequest, request: Request, db: Session = Depends(get_db)
+) -> LoginResponse:
     settings = get_settings()
     ip = request.client.host if request.client else "unknown"
 
     # Фаза 9: защита от перебора. Считаем только неудачные попытки,
     # чтобы медленный, но честный пользователь не попал под блокировку.
     if login_limiter.is_blocked(payload.username, ip):
-        audit(db, action="auth.login_blocked", ok=False, username=payload.username,
-              **_client_meta(request))
+        audit(
+            db,
+            action="auth.login_blocked",
+            ok=False,
+            username=payload.username,
+            **_client_meta(request),
+        )
         raise TooManyRequestsError(
             "Слишком много неудачных попыток входа. Попробуйте позже.",
             meta={"retry_after_seconds": settings.login_lockout_seconds},
@@ -64,8 +72,15 @@ async def login(payload: LoginRequest, request: Request,
 
     if user is None or not verify_password(payload.password, user.hashed_password):
         attempts = login_limiter.record_failure(payload.username, ip)
-        audit(db, action="auth.login", actor=user, ok=False,
-              reason="bad_credentials", attempts=attempts, **_client_meta(request))
+        audit(
+            db,
+            action="auth.login",
+            actor=user,
+            ok=False,
+            reason="bad_credentials",
+            attempts=attempts,
+            **_client_meta(request),
+        )
         raise ForbiddenError("Неверный логин или пароль")
 
     login_limiter.reset(payload.username, ip)
@@ -92,8 +107,9 @@ async def login(payload: LoginRequest, request: Request,
 
 
 @router.post("/refresh", response_model=TokenPair)
-async def refresh_tokens(payload: RefreshRequest, request: Request,
-                         db: Session = Depends(get_db)) -> TokenPair:
+async def refresh_tokens(
+    payload: RefreshRequest, request: Request, db: Session = Depends(get_db)
+) -> TokenPair:
     settings = get_settings()
     token_hash = hash_token(payload.refresh_token)
     record = rotate_refresh_token(db, token_hash)
@@ -105,17 +121,17 @@ async def refresh_tokens(payload: RefreshRequest, request: Request,
     refresh, refresh_expires = create_refresh_token(user)
     save_refresh_token(db, user.id, hash_token(refresh), refresh_expires)
     audit(db, action="auth.refresh", actor=user, **_client_meta(request))
-    return TokenPair(access_token=access, refresh_token=refresh,
-                     expires_in=settings.access_token_ttl_minutes * 60)
+    return TokenPair(
+        access_token=access,
+        refresh_token=refresh,
+        expires_in=settings.access_token_ttl_minutes * 60,
+    )
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
-async def logout(payload: RefreshRequest, request: Request,
-                 db: Session = Depends(get_db)) -> None:
+async def logout(payload: RefreshRequest, request: Request, db: Session = Depends(get_db)) -> None:
     revoke_refresh_token(db, hash_token(payload.refresh_token))
     audit(db, action="auth.logout", **_client_meta(request))
-
-
 
 
 @router.post("/register", response_model=UserWithPasswordOut, status_code=status.HTTP_201_CREATED)

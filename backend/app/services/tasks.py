@@ -58,8 +58,7 @@ class Task:
     # Секундомер текущего этапа: UI показывает «3:12» рядом с процентами,
     # иначе при долгой LLM строка прогресса замирает на одних и тех же
     # числах и выглядит как зависшая.
-    stage_started_at: float = field(default_factory=time.monotonic,
-                                    repr=False, compare=False)
+    stage_started_at: float = field(default_factory=time.monotonic, repr=False, compare=False)
     result: Any = None
     error: str | None = None
     cancel_requested: bool = False
@@ -70,13 +69,11 @@ class Task:
     started_at: datetime | None = None
     finished_at: datetime | None = None
     _handle: asyncio.Task | None = field(default=None, repr=False, compare=False)
-    _stage_ended_at: float | None = field(default=None, repr=False,
-                                          compare=False)
+    _stage_ended_at: float | None = field(default=None, repr=False, compare=False)
 
     @property
     def finished(self) -> bool:
-        return self.status in (TaskStatus.done, TaskStatus.error,
-                               TaskStatus.cancelled)
+        return self.status in (TaskStatus.done, TaskStatus.error, TaskStatus.cancelled)
 
     @property
     def seconds(self) -> float | None:
@@ -107,17 +104,25 @@ class Task:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "id": self.id, "kind": self.kind, "title": self.title,
-            "status": self.status.value, "progress": self.progress,
-            "step": self.step, "error": self.error,
+            "id": self.id,
+            "kind": self.kind,
+            "title": self.title,
+            "status": self.status.value,
+            "progress": self.progress,
+            "step": self.step,
+            "error": self.error,
             "cancel_requested": self.cancel_requested,
             # user_id нужен админу для фильтра «задачи пользователя»: раньше
             # в списке автор задачи не был виден вовсе.
             "user_id": self.user_id,
-            "session_id": self.session_id, "project_id": self.project_id,
-            "created_at": self.created_at, "started_at": self.started_at,
-            "finished_at": self.finished_at, "seconds": self.seconds,
-            "stage_seconds": self.stage_seconds, "result": self.result,
+            "session_id": self.session_id,
+            "project_id": self.project_id,
+            "created_at": self.created_at,
+            "started_at": self.started_at,
+            "finished_at": self.finished_at,
+            "seconds": self.seconds,
+            "stage_seconds": self.stage_seconds,
+            "result": self.result,
         }
 
 
@@ -134,10 +139,14 @@ class TaskRegistry:
     def get(self, task_id: str) -> Task | None:
         return self._tasks.get(task_id)
 
-    def list(self, *, user_id: str | None = None,
-             session_id: str | None = None,
-             status: TaskStatus | None = None,
-             limit: int = 20) -> list[Task]:
+    def list(
+        self,
+        *,
+        user_id: str | None = None,
+        session_id: str | None = None,
+        status: TaskStatus | None = None,
+        limit: int = 20,
+    ) -> list[Task]:
         tasks = list(self._tasks.values())
         if user_id is not None:
             tasks = [t for t in tasks if t.user_id == user_id]
@@ -152,13 +161,26 @@ class TaskRegistry:
         return sum(1 for t in self._tasks.values() if not t.finished)
 
     # ------------------------------------------------------------------ запуск
-    def submit(self, body: TaskBody, *, kind: str, title: str,
-               user_id: str | None = None, session_id: str | None = None,
-               project_id: str | None = None) -> Task:
+    def submit(
+        self,
+        body: TaskBody,
+        *,
+        kind: str,
+        title: str,
+        user_id: str | None = None,
+        session_id: str | None = None,
+        project_id: str | None = None,
+    ) -> Task:
         """Поставить задачу в фон и вернуть её сразу (не дожидаясь)."""
-        task = Task(id=str(uuid.uuid4()), kind=kind, title=title, user_id=user_id,
-                    session_id=session_id, project_id=project_id,
-                    seq=next(self._counter))
+        task = Task(
+            id=str(uuid.uuid4()),
+            kind=kind,
+            title=title,
+            user_id=user_id,
+            session_id=session_id,
+            project_id=project_id,
+            seq=next(self._counter),
+        )
         self._tasks[task.id] = task
         task._handle = asyncio.create_task(self._run(task, body), name=f"task:{task.id}")
         self._trim()
@@ -189,8 +211,7 @@ class TaskRegistry:
             task.status = TaskStatus.done
             task.set_stage(100, "готово")
             task.finished_at = utcnow()
-            log.info("task %s (%s) выполнена за %sс", task.id[:8], task.kind,
-                     task.seconds)
+            log.info("task %s (%s) выполнена за %sс", task.id[:8], task.kind, task.seconds)
         finally:
             # секундомер этапа замораживаем: payload завершённой задачи
             # обязан отдавать одно и то же значение
@@ -271,8 +292,15 @@ class ProgressReporter:
         self.registry.report(self.task, percent, label)
 
 
-__all__ = ["ProgressReporter", "Task", "TaskRegistry", "TaskStatus",
-           "get_registry", "reset_registry", "tasks"]
+__all__ = [
+    "ProgressReporter",
+    "Task",
+    "TaskRegistry",
+    "TaskStatus",
+    "get_registry",
+    "reset_registry",
+    "tasks",
+]
 
 
 class TaskEventManager:
@@ -301,8 +329,7 @@ class TaskEventManager:
             self._subscribers[user_id] = queue
         return queue
 
-    async def unsubscribe(self, user_id: str,
-                          queue: asyncio.Queue[Task] | None = None) -> None:
+    async def unsubscribe(self, user_id: str, queue: asyncio.Queue[Task] | None = None) -> None:
         """Отписаться от событий.
 
         Если передан `queue`, снимаем подписку, только пока она ещё
@@ -367,6 +394,14 @@ class TaskEventManager:
 event_manager = TaskEventManager()
 
 
-__all__ = ["ProgressReporter", "Task", "TaskEventManager", "TaskRegistry",
-           "TaskStatus", "event_manager", "get_registry", "reset_registry",
-           "tasks"]
+__all__ = [
+    "ProgressReporter",
+    "Task",
+    "TaskEventManager",
+    "TaskRegistry",
+    "TaskStatus",
+    "event_manager",
+    "get_registry",
+    "reset_registry",
+    "tasks",
+]

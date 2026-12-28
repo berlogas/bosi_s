@@ -33,10 +33,15 @@ class PaperQA2Persistence:
                 if not texts:
                     continue
                 await self.service.store.save(
-                    self.service.collection, doc, texts, self.service.fingerprint)
+                    self.service.collection, doc, texts, self.service.fingerprint
+                )
                 saved += 1
-        log.info("persist_state: коллекция=%s документов=%d чанков=%d",
-                 self.service.collection, saved, len(self.service.docs.texts))
+        log.info(
+            "persist_state: коллекция=%s документов=%d чанков=%d",
+            self.service.collection,
+            saved,
+            len(self.service.docs.texts),
+        )
         return saved
 
     async def restore_state(self, force: bool = False) -> tuple[int, int]:
@@ -71,23 +76,26 @@ class PaperQA2Persistence:
             for item in stored:
                 if item.doc is None or not item.texts:
                     continue
-                is_legacy = not (item.settings_md5 or "").startswith(
-                    CHUNK_FINGERPRINT_PREFIX)
+                is_legacy = not (item.settings_md5 or "").startswith(CHUNK_FINGERPRINT_PREFIX)
                 # Чанки были проиндексированы при других настройках —
                 # эмбеддинги и семантика могут быть неактуальны. Пропускаем,
                 # чтобы пользователь запустил переиндексацию явно.
                 if not is_legacy and item.settings_md5 != current_fingerprint:
                     stale += 1
                     log.warning(
-                        "restore_state: %s пропущен — настройки изменились "
-                        "(stored=%s current=%s)",
-                        item.docname, item.settings_md5, current_fingerprint,
+                        "restore_state: %s пропущен — настройки изменились (stored=%s current=%s)",
+                        item.docname,
+                        item.settings_md5,
+                        current_fingerprint,
                     )
                     continue
                 try:
                     ok = await self.service.docs.aadd_texts(
-                        item.texts, item.doc, self.service.pqa_settings,
-                        **self.service._embedding_kwargs())
+                        item.texts,
+                        item.doc,
+                        self.service.pqa_settings,
+                        **self.service._embedding_kwargs(),
+                    )
                 except Exception as exc:
                     log.error("restore_state: %s пропущен: %s", item.docname, exc)
                     continue
@@ -98,14 +106,16 @@ class PaperQA2Persistence:
                     # Отпечаток дорабатываем после успешного восстановления:
                     # если запись не встала в индекс, пересохранять нечего.
                     await self.service.store.save(
-                        self.service.collection, item.doc, item.texts,
-                        current_fingerprint)
+                        self.service.collection, item.doc, item.texts, current_fingerprint
+                    )
                     migrated += 1
         log.info(
-            "restore_state: коллекция=%s восстановлено=%d чанков=%d устарело=%d "
-            "легаси=%d",
-            self.service.collection, restored, len(self.service.docs.texts),
-            stale, migrated,
+            "restore_state: коллекция=%s восстановлено=%d чанков=%d устарело=%d легаси=%d",
+            self.service.collection,
+            restored,
+            len(self.service.docs.texts),
+            stale,
+            migrated,
         )
         return restored, stale
 
@@ -118,12 +128,12 @@ class PaperQA2Persistence:
         Загружаются ВСЕ чанки, включая с устаревшей версией схемы — иначе
         rebuild_index не сможет обновить чанки после смены схемы.
         """
-        stored = await self.service.store.load(self.service.collection,
-                                                include_stale=True)
+        stored = await self.service.store.load(self.service.collection, include_stale=True)
         if not stored:
             return {"documents": 0, "chunks": 0}
 
         import time
+
         t0 = time.perf_counter()
         self.service.docs = Docs()
         documents = chunks = 0
@@ -137,8 +147,11 @@ class PaperQA2Persistence:
                         text.embedding = None
                 try:
                     ok = await self.service.docs.aadd_texts(
-                        texts, item.doc, self.service.pqa_settings,
-                        **self.service._embedding_kwargs())
+                        texts,
+                        item.doc,
+                        self.service.pqa_settings,
+                        **self.service._embedding_kwargs(),
+                    )
                 except Exception as exc:
                     log.error("rebuild_index: %s пропущен: %s", item.docname, exc)
                     continue
@@ -146,7 +159,8 @@ class PaperQA2Persistence:
                     documents += 1
                     chunks += len(texts)
                     await self.service.store.save(
-                        self.service.collection, item.doc, texts, self.service.fingerprint)
+                        self.service.collection, item.doc, texts, self.service.fingerprint
+                    )
         elapsed = time.perf_counter() - t0
         log.info("rebuild_index: документов=%d чанков=%d за %.1fс", documents, chunks, elapsed)
         return {"documents": documents, "chunks": chunks, "seconds": round(elapsed, 1)}

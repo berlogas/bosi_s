@@ -44,15 +44,26 @@ def _seed(db, settings: Settings) -> dict:
     """Пользователь + сессия + сообщения + refresh-токен + файлы на диске."""
     from app.core.security import hash_password
 
-    user = create_user(db, username="reset-admin", password="reset-pass-123",
-                       role="admin", hashed_password=hash_password("reset-pass-123"))
+    user = create_user(
+        db,
+        username="reset-admin",
+        password="reset-pass-123",
+        role="admin",
+        hashed_password=hash_password("reset-pass-123"),
+    )
     session = create_research_session(db, user, "Рабочая сессия")
-    save_exchange(db, user=user, question="вопрос", answer="ответ",
-                  session_id=session.id)
-    save_refresh_token(db, user.id, "hash-of-token",
-                       datetime.now(UTC) + timedelta(days=30))
-    db.add(DocumentChunk(collection="global", dockey="d1", docname="doc",
-                         chunk_count=1, doc_blob=b"x", texts_blob=b"y"))
+    save_exchange(db, user=user, question="вопрос", answer="ответ", session_id=session.id)
+    save_refresh_token(db, user.id, "hash-of-token", datetime.now(UTC) + timedelta(days=30))
+    db.add(
+        DocumentChunk(
+            collection="global",
+            dockey="d1",
+            docname="doc",
+            chunk_count=1,
+            doc_blob=b"x",
+            texts_blob=b"y",
+        )
+    )
     db.commit()
 
     (settings.sessions_dir / session.id / "files").mkdir(parents=True, exist_ok=True)
@@ -87,8 +98,11 @@ def test_scope_data_keeps_users_and_audit(db, tmp_settings) -> None:
     assert not (tmp_settings.sessions_dir / seeded["session_id"]).exists()
     # documents_dir пуст, кроме служебной подпапки библиотеки, которую
     # ensure_dirs() пересоздаёт после сброса
-    leftovers = [p for p in tmp_settings.documents_dir.iterdir()
-                 if p.name != tmp_settings.resolved_library_dir.name]
+    leftovers = [
+        p
+        for p in tmp_settings.documents_dir.iterdir()
+        if p.name != tmp_settings.resolved_library_dir.name
+    ]
     assert leftovers == []
     assert list(tmp_settings.resolved_library_dir.iterdir()) == []
     assert list(tmp_settings.resolved_rejected_dir.iterdir()) == []
@@ -145,8 +159,7 @@ def test_dry_run_changes_nothing(db, tmp_settings) -> None:
     assert result.dry_run is True
     assert result.deleted_tables == {}
     assert _count(db, User) == 1
-    assert (tmp_settings.sessions_dir / seeded["session_id"] / "files"
-            / "paper.pdf").exists()
+    assert (tmp_settings.sessions_dir / seeded["session_id"] / "files" / "paper.pdf").exists()
 
 
 def test_plan_reports_rows_files_and_kept_paths(db, tmp_settings) -> None:
@@ -161,7 +174,12 @@ def test_plan_reports_rows_files_and_kept_paths(db, tmp_settings) -> None:
     assert plan.total_bytes > 0
     assert str(tmp_settings.resolved_hf_home) in plan.kept_paths
     assert {Path(p.path).name for p in plan.paths} == {
-        "sessions", "documents", "pqa", "library", "rejected"}
+        "sessions",
+        "documents",
+        "pqa",
+        "library",
+        "rejected",
+    }
 
 
 # ------------------------------------------------------- кэш моделей не трогаем
@@ -183,8 +201,7 @@ def test_include_models_removes_cache(db, tmp_settings) -> None:
     model.parent.mkdir(parents=True, exist_ok=True)
     model.write_bytes(b"w" * 128)
 
-    result = run_reset("data", dry_run=False, include_models=True, db=db,
-                       settings=tmp_settings)
+    result = run_reset("data", dry_run=False, include_models=True, db=db, settings=tmp_settings)
 
     assert not model.exists()
     assert result.plan.kept_paths == []
@@ -210,8 +227,9 @@ def test_prod_reset_allowed_with_flag(tmp_settings) -> None:
 
 
 # ------------------------------------------------------------------- файлы сброса
-def test_run_reset_opens_own_session_when_db_not_given(db_engine, db, tmp_settings,
-                                                        monkeypatch) -> None:
+def test_run_reset_opens_own_session_when_db_not_given(
+    db_engine, db, tmp_settings, monkeypatch
+) -> None:
     """Путь CLI: сессия открывается внутри `run_reset` и закрывается там же."""
     from sqlalchemy.orm import sessionmaker
 
@@ -225,6 +243,8 @@ def test_run_reset_opens_own_session_when_db_not_given(db_engine, db, tmp_settin
 
     assert result.deleted_tables["research_sessions"] == 1
     assert _count(db, User) == 1
+
+
 def test_skeleton_dirs_recreated(db, tmp_settings) -> None:
     run_reset("data", dry_run=False, db=db, settings=tmp_settings)
 
@@ -250,8 +270,7 @@ async def test_reset_preview_requires_admin(client, researcher_user) -> None:
     assert response.status_code == 403
 
 
-async def test_reset_preview_reports_plan(client, admin_user, tmp_settings,
-                                          monkeypatch) -> None:
+async def test_reset_preview_reports_plan(client, admin_user, tmp_settings, monkeypatch) -> None:
     from app.services import reset as reset_module
     from tests.conftest import login_headers
 
@@ -267,31 +286,34 @@ async def test_reset_preview_reports_plan(client, admin_user, tmp_settings,
     assert body["confirmation"] == CONFIRM_PHRASES["data"]
 
 
-async def test_reset_rejects_wrong_confirmation(client, admin_user, tmp_settings,
-                                               monkeypatch) -> None:
+async def test_reset_rejects_wrong_confirmation(
+    client, admin_user, tmp_settings, monkeypatch
+) -> None:
     from app.services import reset as reset_module
     from tests.conftest import login_headers
 
     monkeypatch.setattr(reset_module, "get_settings", lambda: tmp_settings)
     headers = await login_headers(client, "admin", "admin-pass-123")
 
-    response = await client.post("/api/admin/reset",
-                                 json={"scope": "data", "confirm": "точно нет"},
-                                 headers=headers)
+    response = await client.post(
+        "/api/admin/reset", json={"scope": "data", "confirm": "точно нет"}, headers=headers
+    )
 
     assert response.status_code == 409
     assert CONFIRM_PHRASES["data"] in response.json()["detail"]
 
 
-async def test_reset_executes_with_confirmation(client, admin_user, tmp_settings,
-                                                monkeypatch) -> None:
+async def test_reset_executes_with_confirmation(
+    client, admin_user, tmp_settings, monkeypatch
+) -> None:
     from app.services import reset as reset_module
     from tests.conftest import login_headers
 
     monkeypatch.setattr(reset_module, "get_settings", lambda: tmp_settings)
     headers = await login_headers(client, "admin", "admin-pass-123")
-    created = await client.post("/api/sessions", json={"title": "Сессия для сброса"},
-                                headers=headers)
+    created = await client.post(
+        "/api/sessions", json={"title": "Сессия для сброса"}, headers=headers
+    )
     assert created.status_code == 201, created.text
     sessions_path = tmp_settings.sessions_dir / "some-session"
     sessions_path.mkdir(parents=True, exist_ok=True)
@@ -313,8 +335,7 @@ async def test_reset_executes_with_confirmation(client, admin_user, tmp_settings
     assert audit.json()[0]["action"] == "admin.reset"
 
 
-async def test_reset_blocked_in_prod_via_api(client, admin_user, tmp_settings,
-                                             monkeypatch) -> None:
+async def test_reset_blocked_in_prod_via_api(client, admin_user, tmp_settings, monkeypatch) -> None:
     from app.services import reset as reset_module
     from tests.conftest import login_headers
 

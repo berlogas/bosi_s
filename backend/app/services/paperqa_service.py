@@ -173,8 +173,11 @@ class PaperQA2Service:
             path = Path(raw)
             try:
                 ref = await self.add_file(
-                    path, category=category, project_id=project_id,
-                    session_id=session_id, citation=citation,
+                    path,
+                    category=category,
+                    project_id=project_id,
+                    session_id=session_id,
+                    citation=citation,
                     force_reindex=force_reindex,
                 )
             except Exception as exc:
@@ -182,10 +185,14 @@ class PaperQA2Service:
                 result.failed.append((str(path), f"{type(exc).__name__}: {exc}"))
                 continue
             if ref is None:
-                result.duplicates.append(DocumentRef(
-                    dockey=self._dockey_for_path(path), docname=path.stem, path=str(path),
-                    status=DocStatus.READY,
-                ))
+                result.duplicates.append(
+                    DocumentRef(
+                        dockey=self._dockey_for_path(path),
+                        docname=path.stem,
+                        path=str(path),
+                        status=DocStatus.READY,
+                    )
+                )
             else:
                 result.added.append(ref)
         return result
@@ -234,14 +241,14 @@ class PaperQA2Service:
                 if not force_reindex:
                     # Документ с таким dockey уже есть — дедуп по содержимому,
                     # возвращаем None без переиндексации.
-                    log.info("add_file: %s уже в коллекции (dockey=%s)",
-                             file_path.name, dockey[:12])
+                    log.info(
+                        "add_file: %s уже в коллекции (dockey=%s)", file_path.name, dockey[:12]
+                    )
                     return None
                 # force_reindex=True — удаляем старую версию перед переиндексацией
                 self.docs.delete(dockey=dockey)
                 await self.store.delete(self.collection, dockey)
-                log.info("add_file: %s переиндексирован по force_reindex",
-                         file_path.name)
+                log.info("add_file: %s переиндексирован по force_reindex", file_path.name)
 
             t0 = time.perf_counter()
             await self.docs.aadd(
@@ -257,8 +264,14 @@ class PaperQA2Service:
             texts = self._texts_of(dockey)
             await self.store.save(self.collection, doc, texts, self.fingerprint)
 
-        log.info("add_file: %s -> docname=%s dockey=%s чанков=%d за %.1fс",
-                 file_path.name, docname, dockey[:12], len(texts), elapsed)
+        log.info(
+            "add_file: %s -> docname=%s dockey=%s чанков=%d за %.1fс",
+            file_path.name,
+            docname,
+            dockey[:12],
+            len(texts),
+            elapsed,
+        )
         return DocumentRef(
             dockey=dockey,
             docname=doc.docname,
@@ -291,8 +304,11 @@ class PaperQA2Service:
         """
         staged, failed = await self.stage_uploads(files, session_id)
         result = await self.index_staged(
-            staged, category=category, project_id=project_id,
-            session_id=session_id, force_reindex=force_reindex,
+            staged,
+            category=category,
+            project_id=project_id,
+            session_id=session_id,
+            force_reindex=force_reindex,
         )
         result.failed = failed + result.failed
         return result
@@ -325,11 +341,13 @@ class PaperQA2Service:
                 size = getattr(uploaded, "size", None)
                 if size is not None and size > limit:
                     raise DocumentProcessingError(
-                        f"Файл больше {self.app.upload_max_mb} МБ: {name}")
+                        f"Файл больше {self.app.upload_max_mb} МБ: {name}"
+                    )
                 data = await self._read_upload(uploaded)
                 if len(data) > limit:
                     raise DocumentProcessingError(
-                        f"Файл больше {self.app.upload_max_mb} МБ: {name}")
+                        f"Файл больше {self.app.upload_max_mb} МБ: {name}"
+                    )
                 await anyio.to_thread.run_sync(target.write_bytes, data)
             except Exception as exc:
                 log.warning("stage_uploads: %s не сохранён: %s", name, exc)
@@ -360,24 +378,32 @@ class PaperQA2Service:
         for index, (target, name) in enumerate(staged, start=1):
             try:
                 ref = await self.add_file(
-                    target, category=category, project_id=project_id,
-                    session_id=session_id, title=Path(name).stem,
-                    force_reindex=force_reindex, filename=name,
+                    target,
+                    category=category,
+                    project_id=project_id,
+                    session_id=session_id,
+                    title=Path(name).stem,
+                    force_reindex=force_reindex,
+                    filename=name,
                 )
             except Exception as exc:
                 log.warning("index_staged: %s не проиндексирован: %s", name, exc)
                 result.failed.append((name, f"{type(exc).__name__}: {exc}"))
                 # Временный файл не проиндексировали — убираем с диска (D6).
-                await anyio.to_thread.run_sync(
-                    lambda t=target: t.unlink(missing_ok=True))
+                await anyio.to_thread.run_sync(lambda t=target: t.unlink(missing_ok=True))
                 continue
             if ref is None:
                 # Дубликат содержимого: временный файл больше не нужен (D6).
-                await anyio.to_thread.run_sync(
-                    lambda t=target: t.unlink(missing_ok=True))
-                result.duplicates.append(DocumentRef(
-                    dockey=self._dockey_for_path(target), docname=Path(name).stem,
-                    path=str(target), filename=name, status=DocStatus.READY))
+                await anyio.to_thread.run_sync(lambda t=target: t.unlink(missing_ok=True))
+                result.duplicates.append(
+                    DocumentRef(
+                        dockey=self._dockey_for_path(target),
+                        docname=Path(name).stem,
+                        path=str(target),
+                        filename=name,
+                        status=DocStatus.READY,
+                    )
+                )
             else:
                 result.added.append(ref)
             if on_progress is not None:
@@ -423,23 +449,29 @@ class PaperQA2Service:
         result: list[DocumentRef] = []
         for dockey, doc in self.docs.docs.items():
             texts = self._texts_of(dockey)
-            result.append(DocumentRef(
-                dockey=str(dockey),
-                docname=doc.docname,
-                citation=doc.citation,
-                status=DocStatus.READY,
-                chunk_count=len(texts),
-                pages=self._page_count(texts),
-                content_hash=doc.content_hash,
-            ))
+            result.append(
+                DocumentRef(
+                    dockey=str(dockey),
+                    docname=doc.docname,
+                    citation=doc.citation,
+                    status=DocStatus.READY,
+                    chunk_count=len(texts),
+                    pages=self._page_count(texts),
+                    content_hash=doc.content_hash,
+                )
+            )
         return result
 
     async def documents_on_disk(self) -> list[DocumentRef]:
         """Реестр из БД — работает и до `restore_state()`."""
         return [
             DocumentRef(
-                dockey=item.dockey, docname=item.docname, citation=item.citation,
-                status=DocStatus.READY, chunk_count=item.chunk_count, created_at=item.updated_at,
+                dockey=item.dockey,
+                docname=item.docname,
+                citation=item.citation,
+                status=DocStatus.READY,
+                chunk_count=item.chunk_count,
+                created_at=item.updated_at,
             )
             for item in await self.store.list_documents(self.collection)
         ]
@@ -473,7 +505,9 @@ class PaperQA2Service:
         settings = self._settings_with_k(k, skip_summary)
         async with self.read_lock:
             session = await self.docs.aget_evidence(
-                query, settings=settings, **self._summary_llm_kwargs(),
+                query,
+                settings=settings,
+                **self._summary_llm_kwargs(),
                 **self._embedding_kwargs(),
             )
         return self._to_chunks(session.contexts), session
@@ -497,8 +531,8 @@ class PaperQA2Service:
         t0 = time.perf_counter()
         async with self.read_lock:
             result = await self.docs.aquery(
-                query, settings=pqa_settings, **self._query_kwargs(),
-                **self._embedding_kwargs())
+                query, settings=pqa_settings, **self._query_kwargs(), **self._embedding_kwargs()
+            )
         elapsed = time.perf_counter() - t0
 
         return AnswerResult(
@@ -520,7 +554,10 @@ class PaperQA2Service:
         )
 
     async def ask_with_evidence(
-        self, query: str, k: int | None = None, mode: str | None = None,
+        self,
+        query: str,
+        k: int | None = None,
+        mode: str | None = None,
         max_sources: int | None = None,
     ) -> AnswerResult:
         """Схема RAG-fusion: сначала контекст, затем ответ по нему (без повторного поиска)."""
@@ -566,6 +603,7 @@ class PaperQA2Service:
             seconds=round(elapsed),
             agent_status=response.status.value if response.status else None,
         )
+
     # -------------------------------------------------------------- персистентность
     # -------------------------------------------------------------- персистентность
     async def persist_state(self) -> int:
@@ -580,12 +618,8 @@ class PaperQA2Service:
         """Полная переиндексация (см. :class:`PaperQA2Persistence`)."""
         return await PaperQA2Persistence(self).rebuild_index(drop_embeddings=drop_embeddings)
 
-
-
-
     # ------------------------------------------------------------------ helpers
-    def _settings_with_k(self, k: int | None,
-                         skip_summary: bool | None = None) -> Settings:
+    def _settings_with_k(self, k: int | None, skip_summary: bool | None = None) -> Settings:
         overrides: dict[str, Any] = {}
         if k is not None and k != self.app.evidence_k:
             overrides["evidence_k"] = k
@@ -604,7 +638,8 @@ class PaperQA2Service:
         suffix = path.suffix.lower()
         if suffix not in {e.lower() for e in self.app.allowed_extensions}:
             raise DocumentProcessingError(
-                f"Неподдерживаемый тип файла: {suffix or '(без расширения)'}")
+                f"Неподдерживаемый тип файла: {suffix or '(без расширения)'}"
+            )
 
     def _dockey_for_path(self, path: Path) -> str:
         from paperqa.docs import md5sum
@@ -619,7 +654,9 @@ class PaperQA2Service:
         return len(pages) or None
 
     async def embedding_relevance(
-        self, question: str, contexts: Iterable[Context],
+        self,
+        question: str,
+        contexts: Iterable[Context],
     ) -> dict[tuple[str, str], float]:
         """Косинус вопроса к каждому контексту (0..1).
 
@@ -630,7 +667,8 @@ class PaperQA2Service:
         поэтому стоимость — один вызов модели на вопрос.
         """
         wanted: dict[tuple[str, str], Context] = {
-            (str(ctx.text.doc.dockey), ctx.text.name): ctx for ctx in contexts}
+            (str(ctx.text.doc.dockey), ctx.text.name): ctx for ctx in contexts
+        }
         if not wanted:
             return {}
 
@@ -659,17 +697,19 @@ class PaperQA2Service:
         chunks: list[ScoredChunk] = []
         for index, ctx in enumerate(contexts or []):
             doc = ctx.text.doc
-            chunks.append(ScoredChunk(
-                dockey=str(doc.dockey),
-                docname=doc.docname,
-                text=ctx.text.text,
-                score=int(ctx.score or 0),
-                context=ctx.context,
-                citation=doc.citation,
-                name=ctx.text.name,
-                kind=self.kind,
-                chunk_index=index,
-            ))
+            chunks.append(
+                ScoredChunk(
+                    dockey=str(doc.dockey),
+                    docname=doc.docname,
+                    text=ctx.text.text,
+                    score=int(ctx.score or 0),
+                    context=ctx.context,
+                    citation=doc.citation,
+                    name=ctx.text.name,
+                    kind=self.kind,
+                    chunk_index=index,
+                )
+            )
         return sorted(chunks, key=lambda c: -c.score)
 
     def _context_dict(self, ctx: Context) -> dict[str, Any]:
@@ -773,9 +813,7 @@ class PaperQA2Service:
         except AttributeError:  # тестовый двойник без llm_config
             call_kwargs = {"model": llm.name}
 
-        call_kwargs["messages"] = [
-            m.model_dump(by_alias=True) for m in [Message(content=prompt)]
-        ]
+        call_kwargs["messages"] = [m.model_dump(by_alias=True) for m in [Message(content=prompt)]]
         call_kwargs["stream"] = True
 
         stream = await litellm.acompletion(**call_kwargs)
@@ -794,8 +832,7 @@ class PaperQA2Service:
         try:
             while True:
                 try:
-                    chunk = await _asyncio.wait_for(
-                        stream.__anext__(), timeout=12.0)
+                    chunk = await _asyncio.wait_for(stream.__anext__(), timeout=12.0)
                 except StopAsyncIteration:
                     complete = True
                     break

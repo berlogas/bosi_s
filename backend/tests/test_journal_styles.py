@@ -19,8 +19,9 @@ from app.services.generation import (
 )
 from app.services.journal_styles import CONTEXT_MARKER
 
-SOURCES = [{"index": 1, "title": "Doc A", "text": "текст",
-            "source_scope": "global", "category": "pdf"}]
+SOURCES = [
+    {"index": 1, "title": "Doc A", "text": "текст", "source_scope": "global", "category": "pdf"}
+]
 
 
 def test_все_группы_читаются_с_диска() -> None:
@@ -28,8 +29,13 @@ def test_все_группы_читаются_с_диска() -> None:
 
     assert styles, "справочник пуст: файлы стилей не прочитались"
     keys = {style.key for style in styles}
-    assert {"multidisciplinary_breakthrough", "specialized_top", "sound_science",
-            "review_articles", "engineering_cs"} <= keys
+    assert {
+        "multidisciplinary_breakthrough",
+        "specialized_top",
+        "sound_science",
+        "review_articles",
+        "engineering_cs",
+    } <= keys
 
 
 def test_у_каждой_группы_есть_журналы_и_шаблоны() -> None:
@@ -65,16 +71,23 @@ def test_журнал_ищется_по_названию_а_не_только_п
 def test_неизвестный_журнал_не_ломает_генерацию() -> None:
     """Справочник статей не должен блокировать работу из-за нового журнала."""
     assert js.style_prompt("Journal of Marine Biology", "Introduction") == ""
-    prompt = build_prompt("Introduction", "тема", SOURCES,
-                          style=js.style_prompt("Journal of Marine Biology",
-                                                "Introduction"))
+    prompt = build_prompt(
+        "Introduction",
+        "тема",
+        SOURCES,
+        style=js.style_prompt("Journal of Marine Biology", "Introduction"),
+    )
     assert "ЖЁСТКИЕ ПРАВИЛА" in prompt
 
 
 def test_контекст_подставляется_в_шаблон() -> None:
-    prompt = build_prompt("Introduction", "о чём работа", SOURCES,
-                          notes="использовать станции A и B",
-                          style=js.style_prompt("Nature", "Introduction"))
+    prompt = build_prompt(
+        "Introduction",
+        "о чём работа",
+        SOURCES,
+        notes="использовать станции A и B",
+        style=js.style_prompt("Nature", "Introduction"),
+    )
 
     assert CONTEXT_MARKER not in prompt
     # В шаблоне не должно остаться мест под данные: их занимает контекст.
@@ -86,11 +99,13 @@ def test_контекст_подставляется_в_шаблон() -> None:
 
 def test_правила_цитирования_идут_после_стиля() -> None:
     """Шаблон задаёт тон, наши правила цитирования — жёстче и не теряются."""
-    prompt = build_prompt("Introduction", "тема", SOURCES,
-                          style=js.style_prompt("Nature", "Introduction"))
+    prompt = build_prompt(
+        "Introduction", "тема", SOURCES, style=js.style_prompt("Nature", "Introduction")
+    )
 
-    assert prompt.index("Act as a senior scientific editor") < \
-        prompt.index("ЖЁСТКИЕ ПРАВИЛА ЦИТИРОВАНИЯ")
+    assert prompt.index("Act as a senior scientific editor") < prompt.index(
+        "ЖЁСТКИЕ ПРАВИЛА ЦИТИРОВАНИЯ"
+    )
 
 
 def test_правила_запрещают_выдуманные_числа() -> None:
@@ -131,10 +146,8 @@ def test_у_стилей_которые_провоцируют_выдумки_е
 
 def test_подстановка_работает_даже_без_заглушки() -> None:
     """Автор может удалить строку-заглушку — контекст всё равно уходит."""
-    assert apply_style("Короткий шаблон.", "КОНТЕКСТ") == \
-        "Короткий шаблон.\n\nКОНТЕКСТ"
-    assert apply_style(f"До\n{CONTEXT_MARKER}\nПосле", "К") == \
-        "До\nК\nПосле"
+    assert apply_style("Короткий шаблон.", "КОНТЕКСТ") == "Короткий шаблон.\n\nКОНТЕКСТ"
+    assert apply_style(f"До\n{CONTEXT_MARKER}\nПосле", "К") == "До\nК\nПосле"
 
 
 def test_у_каждой_группы_есть_русское_описание() -> None:
@@ -142,7 +155,7 @@ def test_у_каждой_группы_есть_русское_описание()
     for style in js.styles():
         lines = style.description_lines()
         assert lines, f"{style.key}: нет описания для интерфейса"
-        assert any(line.startswith(("Тон:", "Читатель:")) for line in lines),             style.key
+        assert any(line.startswith(("Тон:", "Читатель:")) for line in lines), style.key
 
 
 def test_описание_и_хайлайты_не_одно_и_то_же() -> None:
@@ -202,21 +215,23 @@ def test_правка_файла_пересобирает_кэш(tmp_path: Path,
     # Создаём временный styles.toml
     styles_toml = tmp_path / "styles.toml"
     styles_toml.write_text(
-        '[[styles]]\n'
+        "[[styles]]\n"
         'key = "demo"\n'
         'title = "Демо"\n'
         'default_template = "a.md"\n'
-        '[[styles.templates]]\n'
+        "[[styles.templates]]\n"
         'file = "a.md"\n'
         'label = "A"\n'
         'sections = ["a"]\n',
-        encoding="utf-8")
-    
+        encoding="utf-8",
+    )
+
     # Создаём файл шаблона
     (tmp_path / "a.md").write_text("Первый текст.\n", encoding="utf-8")
 
     # Подменяем пути
     import app.services.journal_styles as js_module
+
     monkeypatch.setattr(js_module, "STYLES_TOML", styles_toml)
     monkeypatch.setattr(js_module, "PROMPTS_ROOT", tmp_path)
     js.reload_styles()
@@ -233,15 +248,16 @@ def test_правка_файла_пересобирает_кэш(tmp_path: Path,
 
     # Правка TOML тоже пересобирает справочник.
     styles_toml.write_text(
-        '[[styles]]\n'
+        "[[styles]]\n"
         'key = "demo"\n'
         'title = "Демо"\n'
         'default_template = "a.md"\n'
-        '[[styles.templates]]\n'
+        "[[styles.templates]]\n"
         'file = "a.md"\n'
         'label = "A"\n'
         'sections = ["b"]\n',
-        encoding="utf-8")
+        encoding="utf-8",
+    )
     future = time.time() + 4
     os.utime(styles_toml, (future, future))
     assert js.style_prompt("demo", "b").startswith("Второй текст")
@@ -266,6 +282,11 @@ def test_suggested_plan_uses_default_template_only() -> None:
     plan = js.get_suggested_section_plan("sound_science")
 
     assert [item["name"] for item in plan] == [
-        "Abstract", "Introduction", "Methods", "Results",
-        "Discussion", "Conclusion", "References",
+        "Abstract",
+        "Introduction",
+        "Methods",
+        "Results",
+        "Discussion",
+        "Conclusion",
+        "References",
     ]

@@ -15,22 +15,26 @@ import pytest
 from app.services import export as export_service
 
 
-def _version(citation_map: list[dict], section_name: str = "",
-             content_md: str = "") -> object:
+def _version(citation_map: list[dict], section_name: str = "", content_md: str = "") -> object:
     """Версия раздела: экспорт сопоставляет раздел с версией по плану."""
+
     class _V:
         def __init__(self, mapping, name, text):
             self.id = "v-" + str(abs(hash((name, text, id(mapping)))))
             self.citation_map = mapping
             self.section_name = name
             self.content_md = text
+
     return _V(citation_map, section_name, content_md)
 
 
 def _versions_for(sections, mapping: list[dict]) -> list[object]:
     """По версии на раздел — карта цитат у каждого своя."""
-    return [_version(mapping, section["name"], section.get("content_md") or "")
-            for section in sections if (section.get("content_md") or "").strip()]
+    return [
+        _version(mapping, section["name"], section.get("content_md") or "")
+        for section in sections
+        if (section.get("content_md") or "").strip()
+    ]
 
 
 class _Plan:
@@ -62,33 +66,77 @@ class _Project:
         self.sections = sections
         self.versions = versions or []
         self.section_plans = [
-            _Plan(section, next(
-                (v for v in reversed(self.versions)
-                 if getattr(v, "section_name", "") == section["name"]), None))
+            _Plan(
+                section,
+                next(
+                    (
+                        v
+                        for v in reversed(self.versions)
+                        if getattr(v, "section_name", "") == section["name"]
+                    ),
+                    None,
+                ),
+            )
             for section in sections
         ]
 
 
 SECTIONS = [
-    {"name": "Introduction", "required": True, "order": 1, "word_target": 600,
-     "notes": "", "content_md": "Биомасса — ключевой показатель [1]."},
-    {"name": "Methods", "required": True, "order": 2, "word_target": 800,
-     "notes": "", "content_md": "Отбор проб батернет-граблями [2]."},
-    {"name": "Discussion", "required": True, "order": 3, "word_target": 900,
-     "notes": "", "content_md": "Наши значения согласуются [1,2]."},
-    {"name": "Conclusions", "required": True, "order": 4, "word_target": 300,
-     "notes": "", "content_md": ""},
+    {
+        "name": "Introduction",
+        "required": True,
+        "order": 1,
+        "word_target": 600,
+        "notes": "",
+        "content_md": "Биомасса — ключевой показатель [1].",
+    },
+    {
+        "name": "Methods",
+        "required": True,
+        "order": 2,
+        "word_target": 800,
+        "notes": "",
+        "content_md": "Отбор проб батернет-граблями [2].",
+    },
+    {
+        "name": "Discussion",
+        "required": True,
+        "order": 3,
+        "word_target": 900,
+        "notes": "",
+        "content_md": "Наши значения согласуются [1,2].",
+    },
+    {
+        "name": "Conclusions",
+        "required": True,
+        "order": 4,
+        "word_target": 300,
+        "notes": "",
+        "content_md": "",
+    },
 ]
 
 CITATIONS = [
-    {"index": 1, "source_scope": "global", "marker": "📚", "dockey": "g1",
-     "docname": "smith2019", "title": "Smith 2019",
-     "citation": "Smith et al. 2019 (загружено пользователем)",
-     "category": "global_knowledge"},
-    {"index": 2, "source_scope": "session", "marker": "📁", "dockey": "s1",
-     "docname": "biomass", "title": "Данные GF/F",
-     "citation": "Данные GF/F (загружено пользователем)",
-     "category": "project_data"},
+    {
+        "index": 1,
+        "source_scope": "global",
+        "marker": "📚",
+        "dockey": "g1",
+        "docname": "smith2019",
+        "title": "Smith 2019",
+        "citation": "Smith et al. 2019 (загружено пользователем)",
+        "category": "global_knowledge",
+    },
+    {
+        "index": 2,
+        "source_scope": "session",
+        "marker": "📁",
+        "dockey": "s1",
+        "docname": "biomass",
+        "title": "Данные GF/F",
+        "citation": "Данные GF/F (загружено пользователем)",
+        "category": "project_data",
+    },
 ]
 
 
@@ -142,8 +190,16 @@ def test_markdown_marks_global_vs_session(project: _Project) -> None:
 
 
 def test_markdown_flags_unresolved_reference() -> None:
-    sections = [{"name": "Results", "content_md": "Факт [5].", "required": True,
-                 "order": 1, "word_target": 500, "notes": ""}]
+    sections = [
+        {
+            "name": "Results",
+            "content_md": "Факт [5].",
+            "required": True,
+            "order": 1,
+            "word_target": 500,
+            "notes": "",
+        }
+    ]
     project = _Project(sections, [])
     references = export_service.collect_references(project)
 
@@ -151,19 +207,35 @@ def test_markdown_flags_unresolved_reference() -> None:
 
 
 def test_markdown_without_citations_has_no_references(project: _Project) -> None:
-    sections = [{"name": "Results", "content_md": "Без ссылок.", "required": True,
-                 "order": 1, "word_target": 500, "notes": ""}]
+    sections = [
+        {
+            "name": "Results",
+            "content_md": "Без ссылок.",
+            "required": True,
+            "order": 1,
+            "word_target": 500,
+            "notes": "",
+        }
+    ]
     text = export_service.render_markdown(_Project(sections, []))
     assert "## References" not in text
 
 
 # --------------------------------------------------------------------------- bibtex
 def test_bibtex_article_entry() -> None:
-    bib = export_service.to_bibtex([
-        {"key": "smith2019", "type": "article", "title": "Biomass",
-         "author": "Smith J.", "journal": "Marine Biology", "year": 2019,
-         "doi": "10.1/x"},
-    ])
+    bib = export_service.to_bibtex(
+        [
+            {
+                "key": "smith2019",
+                "type": "article",
+                "title": "Biomass",
+                "author": "Smith J.",
+                "journal": "Marine Biology",
+                "year": 2019,
+                "doi": "10.1/x",
+            },
+        ]
+    )
 
     assert bib.startswith("@article{smith2019,")
     assert "author = {Smith J.}" in bib
@@ -189,25 +261,54 @@ def test_same_document_is_listed_once_across_sections() -> None:
     в номер этой единственной записи.
     """
     sections = [
-        {"name": "Introduction", "required": True, "order": 1, "word_target": 600,
-         "notes": "", "content_md": "Общая постановка [1]."},
-        {"name": "Methods", "required": True, "order": 2, "word_target": 800,
-         "notes": "", "content_md": "Отбор проб батернет-граблями [2]."},
-        {"name": "Results", "required": True, "order": 3, "word_target": 700,
-         "notes": "", "content_md": "Наши данные [1] и литература [3]."},
+        {
+            "name": "Introduction",
+            "required": True,
+            "order": 1,
+            "word_target": 600,
+            "notes": "",
+            "content_md": "Общая постановка [1].",
+        },
+        {
+            "name": "Methods",
+            "required": True,
+            "order": 2,
+            "word_target": 800,
+            "notes": "",
+            "content_md": "Отбор проб батернет-граблями [2].",
+        },
+        {
+            "name": "Results",
+            "required": True,
+            "order": 3,
+            "word_target": 700,
+            "notes": "",
+            "content_md": "Наши данные [1] и литература [3].",
+        },
     ]
     intro_map = [*CITATIONS[:1], dict(CITATIONS[1], index=3)]
     methods_map = [dict(CITATIONS[1], index=1), dict(CITATIONS[0], index=2)]
-    results_map = [dict(CITATIONS[1], index=1),
-                   {"index": 3, "source_scope": "global", "marker": "📚",
-                    "dockey": "g2", "docname": "brown2020", "title": "Brown 2020",
-                    "citation": "Brown et al. 2020 (загружено пользователем)",
-                    "category": "global_knowledge"}]
-    project = _Project(sections, [
-        _version(intro_map, "Introduction", sections[0]["content_md"]),
-        _version(methods_map, "Methods", sections[1]["content_md"]),
-        _version(results_map, "Results", sections[2]["content_md"]),
-    ])
+    results_map = [
+        dict(CITATIONS[1], index=1),
+        {
+            "index": 3,
+            "source_scope": "global",
+            "marker": "📚",
+            "dockey": "g2",
+            "docname": "brown2020",
+            "title": "Brown 2020",
+            "citation": "Brown et al. 2020 (загружено пользователем)",
+            "category": "global_knowledge",
+        },
+    ]
+    project = _Project(
+        sections,
+        [
+            _version(intro_map, "Introduction", sections[0]["content_md"]),
+            _version(methods_map, "Methods", sections[1]["content_md"]),
+            _version(results_map, "Results", sections[2]["content_md"]),
+        ],
+    )
 
     plan = export_service.plan_citations(project)
 
@@ -224,12 +325,25 @@ def test_same_document_is_listed_once_across_sections() -> None:
 
 def test_reference_numbers_are_contiguous() -> None:
     sections = [
-        {"name": "Results", "required": True, "order": 1, "word_target": 700,
-         "notes": "", "content_md": "Данные [2] подтверждены [3]."},
+        {
+            "name": "Results",
+            "required": True,
+            "order": 1,
+            "word_target": 700,
+            "notes": "",
+            "content_md": "Данные [2] подтверждены [3].",
+        },
     ]
-    project = _Project(sections, [_version(
-        [dict(CITATIONS[1], index=2), dict(CITATIONS[0], index=3)],
-        "Results", sections[0]["content_md"])])
+    project = _Project(
+        sections,
+        [
+            _version(
+                [dict(CITATIONS[1], index=2), dict(CITATIONS[0], index=3)],
+                "Results",
+                sections[0]["content_md"],
+            )
+        ],
+    )
 
     numbers = [ref.number for ref in export_service.collect_references(project)]
 
@@ -251,30 +365,49 @@ def test_markers_in_text_resolve_to_the_reference_list() -> None:
     содержал пять записей — шестого номера в нём не было.
     """
     sections = [
-        {"name": "Introduction", "required": True, "order": 1, "word_target": 600,
-         "notes": "", "content_md": "Постановка [1]."},
-        {"name": "Discussion", "required": True, "order": 2, "word_target": 900,
-         "notes": "", "content_md": "Расходится [3] и совпадает [6]."},
+        {
+            "name": "Introduction",
+            "required": True,
+            "order": 1,
+            "word_target": 600,
+            "notes": "",
+            "content_md": "Постановка [1].",
+        },
+        {
+            "name": "Discussion",
+            "required": True,
+            "order": 2,
+            "word_target": 900,
+            "notes": "",
+            "content_md": "Расходится [3] и совпадает [6].",
+        },
     ]
     discussion_map = [
         dict(CITATIONS[1], index=1),
         dict(CITATIONS[0], index=3),
-        {"index": 6, "source_scope": "session", "marker": "📁", "dockey": "s2",
-         "docname": "wassmann", "title": "Wassmann 1998",
-         "citation": "Wassmann 1998 (загружено пользователем)",
-         "category": "temp_literature"},
+        {
+            "index": 6,
+            "source_scope": "session",
+            "marker": "📁",
+            "dockey": "s2",
+            "docname": "wassmann",
+            "title": "Wassmann 1998",
+            "citation": "Wassmann 1998 (загружено пользователем)",
+            "category": "temp_literature",
+        },
     ]
-    project = _Project(sections, [
-        _version([dict(CITATIONS[0], index=1)], "Introduction",
-                 sections[0]["content_md"]),
-        _version(discussion_map, "Discussion", sections[1]["content_md"]),
-    ])
+    project = _Project(
+        sections,
+        [
+            _version([dict(CITATIONS[0], index=1)], "Introduction", sections[0]["content_md"]),
+            _version(discussion_map, "Discussion", sections[1]["content_md"]),
+        ],
+    )
 
     text = export_service.render_markdown(project)
 
     listed = {int(n) for n in re.findall(r"^\[(\d+)\] ", text, re.M)}
-    cited = {int(n) for n in re.findall(r"\[(\d+)\]",
-                                        text.split("## References")[0])}
+    cited = {int(n) for n in re.findall(r"\[(\d+)\]", text.split("## References")[0])}
     assert cited <= listed, f"ссылки без записи в списке: {sorted(cited - listed)}"
     body = text.split("## Discussion", 1)[1]
     assert "[6]" not in body, "старый номер из карты цитат не должен утекать в текст"
@@ -290,16 +423,38 @@ def test_range_marker_is_written_ascending() -> None:
 def test_bracketed_range_is_treated_as_one_marker() -> None:
     """`[3]–[5]` — это диапазон, а не две ссылки: порядок не должен рваться."""
     sections = [
-        {"name": "Results", "required": True, "order": 1, "word_target": 700,
-         "notes": "", "content_md": "Источники [3]–[5] вымышленные."},
+        {
+            "name": "Results",
+            "required": True,
+            "order": 1,
+            "word_target": 700,
+            "notes": "",
+            "content_md": "Источники [3]–[5] вымышленные.",
+        },
     ]
-    project = _Project(sections, [_version(
-        [dict(CITATIONS[1], index=3), dict(CITATIONS[0], index=4),
-         {"index": 5, "source_scope": "session", "marker": "📁",
-          "dockey": "s2", "docname": "wassmann", "title": "Wassmann 1998",
-          "citation": "Wassmann 1998 (загружено пользователем)",
-          "category": "temp_literature"}],
-        "Results", sections[0]["content_md"])])
+    project = _Project(
+        sections,
+        [
+            _version(
+                [
+                    dict(CITATIONS[1], index=3),
+                    dict(CITATIONS[0], index=4),
+                    {
+                        "index": 5,
+                        "source_scope": "session",
+                        "marker": "📁",
+                        "dockey": "s2",
+                        "docname": "wassmann",
+                        "title": "Wassmann 1998",
+                        "citation": "Wassmann 1998 (загружено пользователем)",
+                        "category": "temp_literature",
+                    },
+                ],
+                "Results",
+                sections[0]["content_md"],
+            )
+        ],
+    )
 
     text = export_service.render_markdown(project)
 
@@ -320,12 +475,25 @@ def test_manual_edit_keeps_numbers_of_the_section() -> None:
     и её номера те же, с которыми исследователь работал в интерфейсе.
     """
     sections = [
-        {"name": "Results", "required": True, "order": 1, "word_target": 700,
-         "notes": "", "content_md": "Наши данные [2] и литература [3]."},
+        {
+            "name": "Results",
+            "required": True,
+            "order": 1,
+            "word_target": 700,
+            "notes": "",
+            "content_md": "Наши данные [2] и литература [3].",
+        },
     ]
-    project = _Project(sections, [_version(
-        [dict(CITATIONS[1], index=2), dict(CITATIONS[0], index=3)],
-        "Results", "черновик до правки [2].")])
+    project = _Project(
+        sections,
+        [
+            _version(
+                [dict(CITATIONS[1], index=2), dict(CITATIONS[0], index=3)],
+                "Results",
+                "черновик до правки [2].",
+            )
+        ],
+    )
 
     text = export_service.render_markdown(project)
 
@@ -352,8 +520,9 @@ def test_citation_header_is_parsed_into_bibtex_fields() -> None:
     fields = export_service._parse_citation_header(SOURCE_HEADER)
 
     assert fields["author"] == "Annesen, S. O. A."
-    assert fields["title"] == ("Хлорофилл-а в Баренцевом море: сезонная динамика "
-                               "и связь с температурой")
+    assert fields["title"] == (
+        "Хлорофилл-а в Баренцевом море: сезонная динамика и связь с температурой"
+    )
     assert fields["journal"] == "Reports on Polar Research"
     assert fields["year"] == "2009"
     assert fields["volume"] == "28"
@@ -376,8 +545,7 @@ def test_bibtex_is_readable_by_paperqa_parser() -> None:
 def test_bibtex_keys_are_ascii() -> None:
     """Кириллица в ключе ломает часть сценариев сборки BibTeX."""
     keys = [
-        export_service._bibtex_key({"title": "Один", "year": "2020",
-                                    "author": "Ivanov, I."}),
+        export_service._bibtex_key({"title": "Один", "year": "2020", "author": "Ivanov, I."}),
         export_service._bibtex_key({"title": "Без автора"}),
     ]
 
@@ -418,8 +586,16 @@ def test_docx_has_references_list(project: _Project) -> None:
 
 
 def test_docx_warns_when_nothing_written() -> None:
-    sections = [{"name": "Results", "content_md": "", "required": True,
-                 "order": 1, "word_target": 500, "notes": ""}]
+    sections = [
+        {
+            "name": "Results",
+            "content_md": "",
+            "required": True,
+            "order": 1,
+            "word_target": 500,
+            "notes": "",
+        }
+    ]
     result = export_service.render_docx(_Project(sections, []))
 
     assert any("не написан" in w for w in result.warnings)
@@ -483,8 +659,9 @@ def test_zip_without_documents(project: _Project, tmp_path) -> None:
 
     bundle = export_service.build_zip(project, [_Doc()], include_documents=False)
     with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
-        assert not any(n.startswith("references/") and n.endswith(".csv")
-                       for n in archive.namelist())
+        assert not any(
+            n.startswith("references/") and n.endswith(".csv") for n in archive.namelist()
+        )
 
 
 def test_zip_is_readable_archive(project: _Project) -> None:

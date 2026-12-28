@@ -37,8 +37,9 @@ def get_engine(url: str | None = None, *, echo: bool = False) -> Engine:
         echo=echo,
         future=True,
         pool_pre_ping=True,
-        connect_args=({"check_same_thread": False, "timeout": 30}
-                       if db_url.startswith("sqlite") else {}),
+        connect_args=(
+            {"check_same_thread": False, "timeout": 30} if db_url.startswith("sqlite") else {}
+        ),
     )
     if db_url.startswith("sqlite"):
         event.listen(engine, "connect", _apply_sqlite_pragmas)

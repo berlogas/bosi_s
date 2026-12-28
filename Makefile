@@ -3,7 +3,7 @@ PY ?= .venv/Scripts/python.exe
 PYTHON ?= .venv/Scripts/python      # Linux/macOS
 BACKEND := backend
 
-.PHONY: help venv install test test-integration lint warm-embedding run migrate models up down logs backup backup-verify backup-config restore restore-list pull-models reindex reindex-all profile metrics health bootstrap reset-plan reset-data reset-users reset-all
+.PHONY: help venv install test test-integration lint format warm-embedding run migrate models up down logs backup backup-verify backup-config restore restore-list pull-models reindex reindex-all profile metrics health bootstrap reset-plan reset-data reset-users reset-all
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -20,8 +20,12 @@ test: ## тесты backend (без сети)
 test-integration: ## интеграционные тесты с живым Ollama (медленные, минуты)
 	cd $(BACKEND) && ../$(PY) -m pytest -m integration -q
 
-lint: ## статическая проверка (ruff)
+lint: ## статическая проверка (ruff check + format --check)
 	$(PY) -m ruff check $(BACKEND)/app $(BACKEND)/tests
+	$(PY) -m ruff format --check $(BACKEND)/app $(BACKEND)/tests
+
+format: ## форматирование backend (ruff format)
+	$(PY) -m ruff format $(BACKEND)/app $(BACKEND)/tests
 
 warm-embedding: ## заранее скачать модель эмбеддингов в HF_HOME (для оффлайн-запуска)
 	$(PY) -c "import os; from app.config import get_settings; from sentence_transformers import SentenceTransformer; name=get_settings().embedding_model.removeprefix('st-'); print('качаю', name); SentenceTransformer(name); print('ok')"

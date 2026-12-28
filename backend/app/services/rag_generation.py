@@ -84,8 +84,7 @@ class FusionResult:
     @property
     def checks(self) -> dict[str, Any]:
         """Отчёты проверок ответа — то, что пишется в `messages.checks`."""
-        return {key: self.stats[key] for key in self.CHECK_KEYS
-                if key in self.stats}
+        return {key: self.stats[key] for key in self.CHECK_KEYS if key in self.stats}
 
 
 class AnswerGenerator:
@@ -139,83 +138,106 @@ class AnswerGenerator:
             if is_identity_query(query):
                 _stage(55, "ответ о помощнике")
                 return await self._answer_trivial(
-                    query, mode=mode, on_stage=on_stage, kind="identity")
+                    query, mode=mode, on_stage=on_stage, kind="identity"
+                )
             if is_trivial_query(query):
                 _stage(55, "разговорный ответ (запрос без темы)")
                 return await self._answer_trivial(query, mode=mode, on_stage=on_stage)
 
         if catalog is None:
             from app.services.rag_retrieval import EvidenceRetriever
+
             retriever = EvidenceRetriever(self.registry)
             catalog = retriever._load_catalog(db, session_id)
 
         if use_cache and stamp:
             cached = await self.cache.get_or_none(
-                session_id=session_id, mode=mode.value, query=query, stamp=stamp)
+                session_id=session_id, mode=mode.value, query=query, stamp=stamp
+            )
             if cached is not None:
                 log.info("fusion: ответ из кэша (%s)", stamp)
                 # Кэш мог сохранить ответ ДО починки маркеров: старые записи
                 # содержат «(docname lines 0-0)» — резолвим в номера при чтении,
                 # иначе пользователь навсегда увидит мусор из старого ответа.
                 answer_text, cached_report = repair_markers(
-                    cached.answer, len(cached.sources), sources=cached.sources)
-                checks = dict(cached.checks or {
-                    "citations": {"ok": True, "cached": True}})
+                    cached.answer, len(cached.sources), sources=cached.sources
+                )
+                checks = dict(cached.checks or {"citations": {"ok": True, "cached": True}})
                 if cached_report.changed:
-                    log.warning("fusion: цитаты из кэша починены: %s",
-                                cached_report.to_dict())
+                    log.warning("fusion: цитаты из кэша починены: %s", cached_report.to_dict())
                     checks["citations"] = cached_report.to_dict()
                 # Ссылки пересобираем из источников: старые записи кэша
                 # собраны до нумерации «[n]», а пользователь сверяет их
                 # с цитатами в тексте ответа.
-                references = ([reference_from_source(s)
-                               for s in cached.sources]
-                              or list(cached.citations))
+                references = [reference_from_source(s) for s in cached.sources] or list(
+                    cached.citations
+                )
                 return FusionResult(
-                    answer=AnswerResult(question=query, answer=answer_text,
-                                        formatted_answer=answer_text,
-                                        citations=references,
-                                        seconds=cached.seconds,
-                                        mode=mode.value, used_context=True),
+                    answer=AnswerResult(
+                        question=query,
+                        answer=answer_text,
+                        formatted_answer=answer_text,
+                        citations=references,
+                        seconds=cached.seconds,
+                        mode=mode.value,
+                        used_context=True,
+                    ),
                     sources=list(cached.sources),
                     references=references,
-                    mode=mode, question=query, from_cache=True,
-                    stats={"candidates": 0, "selected": len(cached.sources),
-                           **checks},
+                    mode=mode,
+                    question=query,
+                    from_cache=True,
+                    stats={"candidates": 0, "selected": len(cached.sources), **checks},
                 )
 
         if candidates is None:
             from app.services.rag_retrieval import EvidenceRetriever
+
             retriever = EvidenceRetriever(self.registry, self._app)
             candidates = await retriever._evidence(query, session_id, mode, k, catalog)
 
         _stage(35, "переранжирование кандидатов")
         from app.services.rag_fusion import merge_and_rerank
+
         selected = merge_and_rerank(
-            candidates, mode=mode, k=k, query=query,
-            min_relevance=self._app.evidence_min_relevance_score)
+            candidates,
+            mode=mode,
+            k=k,
+            query=query,
+            min_relevance=self._app.evidence_min_relevance_score,
+        )
 
         if not selected:
             return await self._answer_without_base(
-                db, query=query, mode=mode, catalog=catalog,
-                session_id=session_id, on_stage=on_stage)
+                db,
+                query=query,
+                mode=mode,
+                catalog=catalog,
+                session_id=session_id,
+                on_stage=on_stage,
+            )
 
         sources = [source_dict(c, i + 1) for i, c in enumerate(selected)]
         references = [format_reference(c, i + 1) for i, c in enumerate(selected)]
 
-        generator = (self.registry.session_service(session_id) if session_id
-                     else self.registry.global_service())
+        generator = (
+            self.registry.session_service(session_id)
+            if session_id
+            else self.registry.global_service()
+        )
         pqasession = to_pqa_session(query, selected)
         # самый долгий этап (несколько минут): здесь LLM пишет ответ
         _stage(55, "генерация ответа (LLM)")
         try:
             answer = await generator.ask(
-                pqasession, mode=mode.value, max_sources=max_sources,
-                evidence=chunks_from_candidates(selected))
+                pqasession,
+                mode=mode.value,
+                max_sources=max_sources,
+                evidence=chunks_from_candidates(selected),
+            )
         except Exception as exc:  # генерация упала — отдаём контекст без ответа
             log.exception("fusion: генерация не удалась")
-            raise UpstreamError(
-                f"Не удалось получить ответ: {type(exc).__name__}: {exc}") from exc
+            raise UpstreamError(f"Не удалось получить ответ: {type(exc).__name__}: {exc}") from exc
 
         _stage(85, "починка цитат и проверка обоснованности")
 
@@ -223,20 +245,19 @@ class AnswerGenerator:
         # Чиним в ссылки [n] (нумерация источников в интерфейсе), удаляем
         # номера за пределами выдачи и прогоняем отчёт в лог/stats.
         formatted, citation_report = repair_markers(
-            answer.formatted_answer, len(sources), sources=sources)
+            answer.formatted_answer, len(sources), sources=sources
+        )
         if citation_report.changed:
             answer.formatted_answer = formatted
-            answer.answer, _ = repair_markers(answer.answer, len(sources),
-                                              sources=sources)
+            answer.answer, _ = repair_markers(answer.answer, len(sources), sources=sources)
         # Служебные заголовки paperqa и повтор вопроса. Делаем после починки
         # цитат: citation_guard оперирует номерами [n], но текст на выходе
         # должен быть ровно таким, каким его увидит человек.
-        answer.formatted_answer = strip_question_header(
-            answer.formatted_answer, query)
+        answer.formatted_answer = strip_question_header(answer.formatted_answer, query)
         answer.formatted_answer = localize_headers(
-            answer.formatted_answer, getattr(self._app, "answer_language", "ru"))
-        answer.formatted_answer = strip_references_block(
-            answer.formatted_answer)
+            answer.formatted_answer, getattr(self._app, "answer_language", "ru")
+        )
+        answer.formatted_answer = strip_references_block(answer.formatted_answer)
         # Цитаты пересчитываем ПОСЛЕ удаления блока литературы: номера, которые
         # встречались только в нём, не должны считаться процитированными в
         # ответе, иначе в списке источников появятся документы, на которые
@@ -255,11 +276,14 @@ class AnswerGenerator:
             used = sorted(set(citation_report.cited))
             filtered = [s for s in sources if s["index"] in used]
             if 0 < len(filtered) < len(sources):
-                log.info("fusion: источников %d -> %d (в тексте ответа упомянуты %s)",
-                         len(sources), len(filtered), used)
+                log.info(
+                    "fusion: источников %d -> %d (в тексте ответа упомянуты %s)",
+                    len(sources),
+                    len(filtered),
+                    used,
+                )
                 if filtered[0]["index"] != 1 or len(used) != len(filtered):
-                    answer.formatted_answer = renumber_citations(
-                        answer.formatted_answer, used)
+                    answer.formatted_answer = renumber_citations(answer.formatted_answer, used)
                     citation_report.cited = list(range(1, len(filtered) + 1))
                 for new_index, source in enumerate(filtered, start=1):
                     source["index"] = new_index
@@ -284,7 +308,8 @@ class AnswerGenerator:
             references = []
             citation_report.uncited = False
             citation_report.warnings = [
-                w for w in citation_report.warnings if "без ссылок" not in w]
+                w for w in citation_report.warnings if "без ссылок" not in w
+            ]
 
         # Обоснованность: сущности ответа против найденного контекста.
         # Ловит выдуманные факты («дочерью Петра I»), которых нет в источниках,
@@ -295,8 +320,7 @@ class AnswerGenerator:
         # модель выдумала «105 °C» в сводке, то это же «105 °C» окажется в
         # контексте проверки, и выдумка пройдёт как подтверждённый факт.
         # Исходный текст документа выдумать нельзя — он написан автором.
-        contexts = [c.text for c in selected] or [
-            s.get("text", "") for s in sources]
+        contexts = [c.text for c in selected] or [s.get("text", "") for s in sources]
         grounding = check_grounding(answer.formatted_answer, contexts)
         if not grounding.ok:
             log.warning("fusion: обоснованность ответа: %s", grounding.to_dict())
@@ -311,19 +335,26 @@ class AnswerGenerator:
 
         # источники нумеруем и приклеиваем ссылки к тексту ответа
         answer.citations = references
-        answer.context = [{"marker": s["marker"], "text": s["text"],
-                           "index": s["index"], "title": s["title"]}
-                          for s in sources]
+        answer.context = [
+            {"marker": s["marker"], "text": s["text"], "index": s["index"], "title": s["title"]}
+            for s in sources
+        ]
 
         result = FusionResult(
-            answer=answer, sources=sources, references=references,
-            mode=mode, question=query,
-            stats={"candidates": len(candidates), "selected": len(sources),
-                   "selected_before_citation_filter": len(selected),
-                   "seconds": round(answer.seconds),
-                   "citations": citation_report.to_dict(),
-                   "grounding": grounding.to_dict(),
-                   "refusal": bool(refusal)},
+            answer=answer,
+            sources=sources,
+            references=references,
+            mode=mode,
+            question=query,
+            stats={
+                "candidates": len(candidates),
+                "selected": len(sources),
+                "selected_before_citation_filter": len(selected),
+                "seconds": round(answer.seconds),
+                "citations": citation_report.to_dict(),
+                "grounding": grounding.to_dict(),
+                "refusal": bool(refusal),
+            },
         )
 
         # Записываем в кэш ВСЕГДА: `no_cache` означает «не читать, а посчитать
@@ -331,17 +362,30 @@ class AnswerGenerator:
         # оставлял бы следующий такой же вопрос снова без кэша.
         if stamp:
             await self.cache.put_answer(
-                session_id=session_id, mode=mode.value, query=query, stamp=stamp,
-                payload=CachedAnswer(answer=result.answer.formatted_answer,
-                                     sources=sources, citations=references,
-                                     seconds=answer.seconds,
-                                     checks={"citations": citation_report.to_dict(),
-                                             "grounding": grounding.to_dict(),
-                                             "refusal": bool(refusal)}))
+                session_id=session_id,
+                mode=mode.value,
+                query=query,
+                stamp=stamp,
+                payload=CachedAnswer(
+                    answer=result.answer.formatted_answer,
+                    sources=sources,
+                    citations=references,
+                    seconds=answer.seconds,
+                    checks={
+                        "citations": citation_report.to_dict(),
+                        "grounding": grounding.to_dict(),
+                        "refusal": bool(refusal),
+                    },
+                ),
+            )
         return result
 
     async def _answer_trivial(
-        self, query: str, *, mode: SearchMode, on_stage: Any = None,
+        self,
+        query: str,
+        *,
+        mode: SearchMode,
+        on_stage: Any = None,
         kind: str = "greeting",
     ) -> FusionResult:
         """Ответ на болтовню или на вопрос о помощнике: один короткий вызов LLM.
@@ -354,8 +398,7 @@ class AnswerGenerator:
         что умеет, вместо отказа «в источниках нет информации».
         """
         t0 = time.perf_counter()
-        label = ("ответ о помощнике" if kind == "identity"
-                 else "разговорный ответ (запрос без темы)")
+        label = "ответ о помощнике" if kind == "identity" else "разговорный ответ (запрос без темы)"
         if on_stage is not None:
             on_stage(5, "подготовка запроса")
         text = ""
@@ -365,8 +408,8 @@ class AnswerGenerator:
             if on_stage is not None:
                 on_stage(10, "запрос к модели")
             result = await llm.call_single(
-                messages=[Message(content=trivial_prompt(query, kind))],
-                name="trivial")
+                messages=[Message(content=trivial_prompt(query, kind))], name="trivial"
+            )
             text = (getattr(result, "text", "") or "").strip()
         except Exception as exc:
             log.warning("fusion: разговорный ответ не удался: %s", exc)
@@ -374,8 +417,10 @@ class AnswerGenerator:
             on_stage(100, label)
 
         if not text:
-            text = ("Здравствуйте! Спросите что-нибудь по базе знаний — "
-                    "и я отвечу со ссылками на источники.")
+            text = (
+                "Здравствуйте! Спросите что-нибудь по базе знаний — "
+                "и я отвечу со ссылками на источники."
+            )
         elif kind == "identity" and is_refusal(text):
             # Страховка от отказа: модель на маленькой модели иногда
             # возвращает «в источниках нет информации», а вопрос был о ней.
@@ -385,17 +430,30 @@ class AnswerGenerator:
                 "на источники, работаю с сессиями и проектами статей."
             )
         answer = AnswerResult(
-            question=query, answer=text, formatted_answer=text,
-            citations=[], context=[], evidence=[], has_successful_answer=True,
-            mode=mode.value, seconds=round(time.perf_counter() - t0),
+            question=query,
+            answer=text,
+            formatted_answer=text,
+            citations=[],
+            context=[],
+            evidence=[],
+            has_successful_answer=True,
+            mode=mode.value,
+            seconds=round(time.perf_counter() - t0),
             base_empty=True,
         )
         return FusionResult(
-            answer=answer, sources=[], references=[], mode=mode,
+            answer=answer,
+            sources=[],
+            references=[],
+            mode=mode,
             question=query,
-            stats={"candidates": 0, "selected": 0, "trivial": True,
-                   "identity": kind == "identity",
-                   "citations": {"ok": True, "base_empty": True}},
+            stats={
+                "candidates": 0,
+                "selected": 0,
+                "trivial": True,
+                "identity": kind == "identity",
+                "citations": {"ok": True, "base_empty": True},
+            },
         )
 
     async def _answer_without_base(
@@ -428,7 +486,9 @@ class AnswerGenerator:
             result = await llm.call_single(
                 # Именно Message, а не dict: LLM внутри зовёт model_dump()
                 # и на dict падает с AttributeError.
-                messages=[Message(content=prompt)], name="no_base")
+                messages=[Message(content=prompt)],
+                name="no_base",
+            )
             text = (getattr(result, "text", "") or "").strip()
         except Exception as exc:
             log.warning("fusion: ответ без базы не удался: %s", exc)
@@ -438,41 +498,49 @@ class AnswerGenerator:
             text = (
                 "База знаний пуста — загрузите документы, и я смогу отвечать "
                 "по ним со ссылками на источники."
-                if base_empty else
-                "По базе ничего не нашлось. Уточните запрос или загрузите "
+                if base_empty
+                else "По базе ничего не нашлось. Уточните запрос или загрузите "
                 "подходящие документы."
             )
 
         answer = AnswerResult(
-            question=query, answer=text, formatted_answer=text,
-            citations=[], context=[], evidence=[],
-            has_successful_answer=True, mode=mode.value,
-            seconds=round(time.perf_counter() - t0), base_empty=base_empty,
+            question=query,
+            answer=text,
+            formatted_answer=text,
+            citations=[],
+            context=[],
+            evidence=[],
+            has_successful_answer=True,
+            mode=mode.value,
+            seconds=round(time.perf_counter() - t0),
+            base_empty=base_empty,
         )
         return FusionResult(
-            answer=answer, sources=[], references=[], mode=mode,
+            answer=answer,
+            sources=[],
+            references=[],
+            mode=mode,
             question=query,
-            stats={"candidates": 0, "selected": 0, "base_empty": base_empty,
-                   "citations": {"ok": True, "base_empty": base_empty}},
+            stats={
+                "candidates": 0,
+                "selected": 0,
+                "base_empty": base_empty,
+                "citations": {"ok": True, "base_empty": base_empty},
+            },
         )
 
     @staticmethod
     def _no_base_prompt(query: str, *, base_empty: bool) -> str:
         """Промпт для диалога без RAG-контекста."""
         if base_empty:
-            state = (
-                "База знаний сейчас ПУСТА: в неё не загружено ни одного "
-                "документа."
-            )
+            state = "База знаний сейчас ПУСТА: в неё не загружено ни одного документа."
             base_rule = (
                 "- Обязательно упомяни, что база пуста и поэтому фактические "
                 "вопросы пока не на что опереть, и предложи загрузить "
                 "документы.\n"
             )
         else:
-            state = (
-                "В базе есть документы, но по этому запросу ничего не нашлось."
-            )
+            state = "В базе есть документы, но по этому запросу ничего не нашлось."
             base_rule = (
                 "- Не говори, что база пуста или что документов нет: они есть, "
                 "просто по этому запросу релевантных фрагментов не нашлось. "
@@ -492,7 +560,7 @@ class AnswerGenerator:
             "источники, цифры и цитаты.\n"
             "- Пиши ТОЛЬКО текст ответа. Не повторяй инструкцию, её пункты и "
             "строку «Сообщение пользователя», не используй служебные метки.\n"
-            f'\nСообщение пользователя: «{query.strip()}»'
+            f"\nСообщение пользователя: «{query.strip()}»"
         )
 
     async def suggest_queries(self, query: str, *, limit: int = 4) -> list[str]:
@@ -508,8 +576,7 @@ class AnswerGenerator:
         )
         try:
             llm = build_pqa_settings(self.registry.app).get_llm()
-            result = await llm.call_single(messages=[Message(content=prompt)],
-                                           name="suggest")
+            result = await llm.call_single(messages=[Message(content=prompt)], name="suggest")
             text = getattr(result, "text", "") or ""
         except Exception as exc:
             log.warning("fusion: suggest_queries не удался: %s", exc)

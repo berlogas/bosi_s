@@ -36,8 +36,13 @@ from app.db.repositories.users import (
 
 
 def _user(db, username="u1", role=Role.researcher):
-    return create_user(db, username=username, password="password-1234", role=role,
-                       hashed_password=hash_password("password-1234"))
+    return create_user(
+        db,
+        username=username,
+        password="password-1234",
+        role=role,
+        hashed_password=hash_password("password-1234"),
+    )
 
 
 def test_unique_username(db) -> None:
@@ -49,11 +54,19 @@ def test_unique_username(db) -> None:
 def test_cascade_delete_session_documents(db) -> None:
     user = _user(db)
     session = create_research_session(db, user, "Проект")
-    db.add(Document(session_id=session.id, owner_user_id=user.id, added_by=user.id,
-                    category=DocumentCategory.project_data,
-                    visibility=DocumentVisibility.session,
-                    title="Данные", filename="data.csv", path="/tmp/data.csv",
-                    size_bytes=1024))
+    db.add(
+        Document(
+            session_id=session.id,
+            owner_user_id=user.id,
+            added_by=user.id,
+            category=DocumentCategory.project_data,
+            visibility=DocumentVisibility.session,
+            title="Данные",
+            filename="data.csv",
+            path="/tmp/data.csv",
+            size_bytes=1024,
+        )
+    )
     db.commit()
     assert len(session.documents) == 1
 
@@ -90,8 +103,9 @@ def test_touch_session_extends_ttl(db) -> None:
     session.expires_at = utcnow() - timedelta(days=1)  # искусственно «истёкшая»
     db.commit()
 
-    touch_session(db, session, action_type="chat", action_label="Анализ введения",
-                  note="найти Smith 2023")
+    touch_session(
+        db, session, action_type="chat", action_label="Анализ введения", note="найти Smith 2023"
+    )
     assert session.expires_at > utcnow() + timedelta(days=89)  # TTL продлён на 90 дней
     assert session.last_action_type == "chat"
     assert session.resume_note == "найти Smith 2023"
@@ -141,17 +155,32 @@ def test_document_storage_sum(db) -> None:
     user = _user(db)
     session = create_research_session(db, user, "Данные")
     for size in (100, 250):
-        db.add(Document(session_id=session.id, owner_user_id=user.id, added_by=user.id,
-                        title=f"f{size}", filename=f"f{size}.csv", path=f"/tmp/{size}",
-                        size_bytes=size))
+        db.add(
+            Document(
+                session_id=session.id,
+                owner_user_id=user.id,
+                added_by=user.id,
+                title=f"f{size}",
+                filename=f"f{size}.csv",
+                path=f"/tmp/{size}",
+                size_bytes=size,
+            )
+        )
     db.commit()
     assert session_storage_bytes(db, session.id) == 350
 
 
 def test_message_supports_quick_chat_without_session(db) -> None:
     user = _user(db)
-    db.add(Message(user_id=user.id, session_id=None, role="user", content="Что такое CTD-зонд?",
-                   mode=SearchMode.global_only))
+    db.add(
+        Message(
+            user_id=user.id,
+            session_id=None,
+            role="user",
+            content="Что такое CTD-зонд?",
+            mode=SearchMode.global_only,
+        )
+    )
     db.commit()
     stored = db.scalars(select(Message)).one()
     assert stored.session_id is None
@@ -162,8 +191,15 @@ def test_audit_log_fields(db) -> None:
     from app.db.repositories.users import audit
 
     user = _user(db)
-    entry = audit(db, action="admin.documents.upload", actor=user, target_type="document",
-                  target_id=new_id(), ip="127.0.0.1", files=3)
+    entry = audit(
+        db,
+        action="admin.documents.upload",
+        actor=user,
+        target_type="document",
+        target_id=new_id(),
+        ip="127.0.0.1",
+        files=3,
+    )
     assert isinstance(entry, AuditLog)
     assert entry.actor_username == "u1"
     assert entry.meta["files"] == 3
@@ -209,8 +245,17 @@ def test_alembic_migration_is_head_for_metadata() -> None:
 def test_engine_tables_created(db_engine) -> None:
     inspector = inspect(db_engine)
     tables = set(inspector.get_table_names())
-    assert {"users", "research_sessions", "documents", "projects", "document_links",
-            "messages", "audit_log", "refresh_tokens"} <= tables
+    assert {
+        "users",
+        "research_sessions",
+        "documents",
+        "projects",
+        "document_links",
+        "messages",
+        "audit_log",
+        "refresh_tokens",
+    } <= tables
+
 
 def test_alembic_upgrade_head_matches_models(tmp_path) -> None:
     """Свежая БД после `alembic upgrade head` совпадает с моделями по колонкам."""
@@ -267,7 +312,10 @@ def test_get_db_rolls_back_on_exception(db, db_engine, monkeypatch) -> None:
     session = next(generator)
     now = utcnow()
     research = ResearchSession(
-        id=new_id(), user_id=user.id, title="Откат", status=SessionStatus.active,
+        id=new_id(),
+        user_id=user.id,
+        title="Откат",
+        status=SessionStatus.active,
         expires_at=now + timedelta(days=1),
     )
     session.add(research)

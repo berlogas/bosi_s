@@ -237,19 +237,40 @@ async def test_reset_registry_clears_in_place() -> None:
 def test_task_dict_shape_for_api() -> None:
     """Контракт, который читает UI: эти поля обязаны быть в to_dict()."""
     payload = {
-        "id": "1", "kind": "indexing", "title": "t", "status": "queued",
-        "progress": 0, "step": "в очереди", "error": None,
-        "cancel_requested": False, "session_id": None, "project_id": None,
-        "seconds": None, "result": None,
+        "id": "1",
+        "kind": "indexing",
+        "title": "t",
+        "status": "queued",
+        "progress": 0,
+        "step": "в очереди",
+        "error": None,
+        "cancel_requested": False,
+        "session_id": None,
+        "project_id": None,
+        "seconds": None,
+        "result": None,
     }
-    assert set(payload) >= {"id", "kind", "status", "progress", "step",
-                            "cancel_requested", "seconds"}
+    assert set(payload) >= {
+        "id",
+        "kind",
+        "status",
+        "progress",
+        "step",
+        "cancel_requested",
+        "seconds",
+    }
 
 
 def test_task_dict_carries_author_for_admin_filter() -> None:
     """Админ фильтрует задачи по пользователю — значит автор должен уезжать в API."""
-    task = Task(id="t-1", kind="indexing", title="Индексация", user_id="u-1",
-                session_id="s-1", project_id=None)
+    task = Task(
+        id="t-1",
+        kind="indexing",
+        title="Индексация",
+        user_id="u-1",
+        session_id="s-1",
+        project_id=None,
+    )
 
     payload = task.to_dict()
 
@@ -300,6 +321,7 @@ def test_anonymous_task_visible_to_anyone() -> None:
 
 # --------------------------------------------------------------------- этапы
 
+
 def test_task_payload_includes_stage_seconds() -> None:
     """UI-контракт: секундомер этапа обязан попадать в payload задачи."""
     payload = Task(id="1", kind="chat", title="t").to_dict()
@@ -332,4 +354,5 @@ async def test_set_stage_updates_percent_and_resets_timer() -> None:
     frozen = task.to_dict()["stage_seconds"]
     await asyncio.sleep(0.02)
     assert task.to_dict()["stage_seconds"] == frozen, (
-        "после финиша время этапа должно быть заморожено")
+        "после финиша время этапа должно быть заморожено"
+    )

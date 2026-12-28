@@ -46,8 +46,11 @@ def get_document(db: Session, document_id: str) -> Document:
 def find_document(db: Session, *, session_id: str | None, dockey: str) -> Document | None:
     """Поиск по dockey внутри коллекции (`session_id=None` — глобальная база)."""
     stmt = select(Document).where(Document.dockey == dockey)
-    stmt = (stmt.where(Document.session_id == session_id) if session_id
-            else stmt.where(Document.session_id.is_(None)))
+    stmt = (
+        stmt.where(Document.session_id == session_id)
+        if session_id
+        else stmt.where(Document.session_id.is_(None))
+    )
     return db.scalar(stmt)
 
 
@@ -73,15 +76,22 @@ def list_documents(
 
 
 def count_documents(db: Session, session_id: str) -> int:
-    return int(db.scalar(
-        select(func.count()).select_from(Document)
-        .where(Document.session_id == session_id))) or 0
+    return (
+        int(
+            db.scalar(
+                select(func.count()).select_from(Document).where(Document.session_id == session_id)
+            )
+        )
+        or 0
+    )
 
 
 def storage_bytes(db: Session, session_id: str) -> int:
     total = db.scalar(
-        select(func.coalesce(func.sum(Document.size_bytes), 0))
-        .where(Document.session_id == session_id))
+        select(func.coalesce(func.sum(Document.size_bytes), 0)).where(
+            Document.session_id == session_id
+        )
+    )
     return int(total or 0)
 
 
@@ -98,10 +108,12 @@ def check_document_limits(
     current = count_documents(db, session_id)
     if current + incoming_count > settings.max_documents_per_session:
         raise ConflictError(
-            f"Лимит документов на сессию — {settings.max_documents_per_session} "
-            f"(сейчас {current})",
-            meta={"limit": settings.max_documents_per_session, "current": current,
-                  "resource": "documents"},
+            f"Лимит документов на сессию — {settings.max_documents_per_session} (сейчас {current})",
+            meta={
+                "limit": settings.max_documents_per_session,
+                "current": current,
+                "resource": "documents",
+            },
         )
     used = storage_bytes(db, session_id)
     limit_bytes = settings.max_session_storage_mb * 1024 * 1024
@@ -109,15 +121,19 @@ def check_document_limits(
         raise ConflictError(
             f"Лимит хранилища сессии — {settings.max_session_storage_mb} МБ "
             f"(сейчас {used // (1024 * 1024)} МБ)",
-            meta={"limit": settings.max_session_storage_mb, "current": used,
-                  "resource": "storage"},
+            meta={"limit": settings.max_session_storage_mb, "current": used, "resource": "storage"},
         )
 
 
 def count_projects(db: Session, session_id: str) -> int:
-    return int(db.scalar(
-        select(func.count()).select_from(Project)
-        .where(Project.session_id == session_id))) or 0
+    return (
+        int(
+            db.scalar(
+                select(func.count()).select_from(Project).where(Project.session_id == session_id)
+            )
+        )
+        or 0
+    )
 
 
 def check_project_limit(db: Session, session_id: str) -> None:
@@ -126,8 +142,11 @@ def check_project_limit(db: Session, session_id: str) -> None:
     if current >= settings.max_projects_per_session:
         raise ConflictError(
             f"Лимит проектов на сессию — {settings.max_projects_per_session}",
-            meta={"limit": settings.max_projects_per_session, "current": current,
-                  "resource": "projects"},
+            meta={
+                "limit": settings.max_projects_per_session,
+                "current": current,
+                "resource": "projects",
+            },
         )
 
 
@@ -256,10 +275,16 @@ def link_document(
     """Создать/обновить связь документа (с проектом и/или с другим документом)."""
     get_document(db, document_id)
     stmt = select(DocumentLink).where(DocumentLink.document_id == document_id)
-    stmt = (stmt.where(DocumentLink.project_id == project_id) if project_id
-            else stmt.where(DocumentLink.project_id.is_(None)))
-    stmt = (stmt.where(DocumentLink.target_document_id == target_document_id)
-            if target_document_id else stmt.where(DocumentLink.target_document_id.is_(None)))
+    stmt = (
+        stmt.where(DocumentLink.project_id == project_id)
+        if project_id
+        else stmt.where(DocumentLink.project_id.is_(None))
+    )
+    stmt = (
+        stmt.where(DocumentLink.target_document_id == target_document_id)
+        if target_document_id
+        else stmt.where(DocumentLink.target_document_id.is_(None))
+    )
     link = db.scalar(stmt)
     if link is None:
         link = DocumentLink(
@@ -327,8 +352,11 @@ def session_document_paths(db: Session, session_id: str) -> list[str]:
     """
     from app.services.session_cleanup import owned_paths
 
-    raw = [d.path for d in db.scalars(
-        select(Document).where(Document.session_id == session_id)) if d.path]
+    raw = [
+        d.path
+        for d in db.scalars(select(Document).where(Document.session_id == session_id))
+        if d.path
+    ]
     return [str(path) for path in owned_paths(session_id, raw)]
 
 

@@ -47,9 +47,28 @@ _MAX_ITEMS = 20
 _QUESTION_PREFIX_RE = re.compile(r"\A\s*Question:.*?\n\n", re.DOTALL)
 # Токены, которым нужно точное совпадение: цифры и римские числа.
 _DIGIT_TOKEN_RE = re.compile(r"^[0-9]+([.,][0-9]+)?$")
-_ROMAN_TOKENS = {"i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x",
-                 "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii",
-                 "xix", "xx"}
+_ROMAN_TOKENS = {
+    "i",
+    "ii",
+    "iii",
+    "iv",
+    "v",
+    "vi",
+    "vii",
+    "viii",
+    "ix",
+    "x",
+    "xi",
+    "xii",
+    "xiii",
+    "xiv",
+    "xv",
+    "xvi",
+    "xvii",
+    "xviii",
+    "xix",
+    "xx",
+}
 
 
 def _normalize(text: str) -> str:
@@ -61,13 +80,36 @@ def _normalize(text: str) -> str:
 # Латиница → кириллица по транслитерации: модель иногда пишет имя
 # частично латиницей («Гриgorия»), и такое слово не находится в
 # контексте — проверка обоснованности даёт ложное срабатывание.
-_LATIN_TO_CYR = str.maketrans({
-    "a": "а", "b": "б", "c": "с", "d": "д", "e": "е", "f": "ф",
-    "g": "г", "h": "х", "i": "и", "j": "й", "k": "к", "l": "л",
-    "m": "м", "n": "н", "o": "о", "p": "р", "q": "к", "r": "р",
-    "s": "с", "t": "т", "u": "у", "v": "в", "w": "в", "x": "х",
-    "y": "у", "z": "з",
-})
+_LATIN_TO_CYR = str.maketrans(
+    {
+        "a": "а",
+        "b": "б",
+        "c": "с",
+        "d": "д",
+        "e": "е",
+        "f": "ф",
+        "g": "г",
+        "h": "х",
+        "i": "и",
+        "j": "й",
+        "k": "к",
+        "l": "л",
+        "m": "м",
+        "n": "н",
+        "o": "о",
+        "p": "р",
+        "q": "к",
+        "r": "р",
+        "s": "с",
+        "t": "т",
+        "u": "у",
+        "v": "в",
+        "w": "в",
+        "x": "х",
+        "y": "у",
+        "z": "з",
+    }
+)
 _CYRILLIC_RE = re.compile(r"[а-я]")
 _LATIN_RE = re.compile(r"[a-z]")
 
@@ -96,8 +138,7 @@ def _context_index(contexts: list[str]) -> tuple[str, set[str], set[str]]:
     return joined, stems, set(tokens)
 
 
-def _grounded(entity: str, haystack: str, stems: set[str],
-              tokens: set[str]) -> bool:
+def _grounded(entity: str, haystack: str, stems: set[str], tokens: set[str]) -> bool:
     norm = _normalize(entity).strip()
     if not norm:
         return True
@@ -108,8 +149,7 @@ def _grounded(entity: str, haystack: str, stems: set[str],
         if len(word) >= PREFIX_LEN:
             if word[:PREFIX_LEN] not in stems:
                 return False
-        elif ((_DIGIT_TOKEN_RE.match(word) or word in _ROMAN_TOKENS)
-              and word not in tokens):
+        elif (_DIGIT_TOKEN_RE.match(word) or word in _ROMAN_TOKENS) and word not in tokens:
             # «1762», «1,85», «I» — только точное совпадение.
             return False
         # короткие служебные токены не проверяем
@@ -145,14 +185,14 @@ def extract_mentions(text: str) -> list[str]:
     return mentions
 
 
-def check_grounding(answer: str, contexts: list[str],
-                    *, max_items: int = _MAX_ITEMS) -> GroundingReport:
+def check_grounding(
+    answer: str, contexts: list[str], *, max_items: int = _MAX_ITEMS
+) -> GroundingReport:
     """Сверить сущности ответа с найденным контекстом."""
     report = GroundingReport()
     haystack, stems, tokens = _context_index(contexts)
     if not haystack:
-        report.warnings.append(
-            "Проверка обоснованности пропущена: нет найденного контекста")
+        report.warnings.append("Проверка обоснованности пропущена: нет найденного контекста")
         return report
 
     for mention in extract_mentions(answer):
@@ -168,8 +208,8 @@ def check_grounding(answer: str, contexts: list[str],
         shown = ", ".join(report.ungrounded)
         extra = f" и ещё {report.overflow}" if report.overflow else ""
         report.warnings.append(
-            "Утверждения не подтверждены найденными источниками: "
-            f"{shown}{extra}")
+            f"Утверждения не подтверждены найденными источниками: {shown}{extra}"
+        )
     return report
 
 

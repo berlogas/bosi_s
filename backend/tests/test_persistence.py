@@ -32,12 +32,11 @@ async def test_persist_restore_equivalent_scores(
     chunks_after, _ = await restored_service.get_evidence("метод GF/F и хлорофилл-а")
 
     assert [(c.dockey, c.score) for c in chunks_before] == [
-        (c.dockey, c.score) for c in chunks_after]
+        (c.dockey, c.score) for c in chunks_after
+    ]
 
 
-async def test_restore_state_is_idempotent(
-    service_app, chunk_store, stub_llm, sample_text
-) -> None:
+async def test_restore_state_is_idempotent(service_app, chunk_store, stub_llm, sample_text) -> None:
     service = _service(service_app, chunk_store, stub_llm)
     await service.add_file(sample_text)
 
@@ -65,9 +64,7 @@ async def test_restored_embeddings_are_reused(
     assert all(text.embedding is not None for text in second.docs.texts)
 
 
-async def test_persist_state_updates_store(
-    service_app, chunk_store, stub_llm, sample_text
-) -> None:
+async def test_persist_state_updates_store(service_app, chunk_store, stub_llm, sample_text) -> None:
     service = _service(service_app, chunk_store, stub_llm)
     await service.add_file(sample_text)
 
@@ -79,8 +76,7 @@ async def test_collections_persist_independently(
     service_app, chunk_store, stub_llm, sample_text, sample_csv
 ) -> None:
     global_service = _service(service_app, chunk_store, stub_llm, "global")
-    session_service = _service(service_app, chunk_store, stub_llm,
-                               session_collection("s-42"))
+    session_service = _service(service_app, chunk_store, stub_llm, session_collection("s-42"))
 
     await global_service.add_file(sample_text)
     await session_service.add_file(sample_csv)
@@ -95,7 +91,8 @@ async def test_collections_persist_independently(
     restored, _ = await fresh_session.restore_state()
     assert restored == 1
     assert {d.docname for d in fresh_global.list_documents()} != {
-        d.docname for d in fresh_session.list_documents()}
+        d.docname for d in fresh_session.list_documents()
+    }
 
 
 async def test_rebuild_index_recomputes_embeddings(
@@ -114,9 +111,7 @@ async def test_rebuild_index_recomputes_embeddings(
     assert chunks
 
 
-async def test_rebuild_index_on_empty_collection(
-    service_app, chunk_store, stub_llm
-) -> None:
+async def test_rebuild_index_on_empty_collection(service_app, chunk_store, stub_llm) -> None:
     service = _service(service_app, chunk_store, stub_llm)
     assert await service.rebuild_index() == {"documents": 0, "chunks": 0}
 
@@ -146,9 +141,7 @@ async def test_chunks_survive_service_restart(
     assert chunks and chunks[0].dockey == document.dockey
 
 
-async def test_settings_md5_recorded(
-    service_app, chunk_store, stub_llm, sample_text
-) -> None:
+async def test_settings_md5_recorded(service_app, chunk_store, stub_llm, sample_text) -> None:
     service = _service(service_app, chunk_store, stub_llm)
     await service.add_file(sample_text)
 
@@ -208,8 +201,9 @@ async def test_llm_change_keeps_chunks_valid(
     await service.add_file(sample_text)
 
     changed = service_app.model_copy(update={"llm_model": "ollama/другая-модель"})
-    other = PaperQA2Service(changed, "global", chunk_store,
-                            pqa_settings=build_pqa_settings(changed), llm_model=stub_llm)
+    other = PaperQA2Service(
+        changed, "global", chunk_store, pqa_settings=build_pqa_settings(changed), llm_model=stub_llm
+    )
     assert other.fingerprint == service.fingerprint
 
     restored, stale = await other.restore_state()
@@ -229,11 +223,14 @@ async def test_restore_after_settings_change(
     service = _service(service_app, chunk_store, stub_llm)
     await service.add_file(sample_text)
 
-    changed = service_app.model_copy(update={
-        "embedding_model": "st-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-    })
-    other = PaperQA2Service(changed, "global", chunk_store,
-                            pqa_settings=build_pqa_settings(changed), llm_model=stub_llm)
+    changed = service_app.model_copy(
+        update={
+            "embedding_model": "st-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        }
+    )
+    other = PaperQA2Service(
+        changed, "global", chunk_store, pqa_settings=build_pqa_settings(changed), llm_model=stub_llm
+    )
     assert other.fingerprint != service.fingerprint or not keep_embeddings
 
     _, stale = await other.restore_state()
@@ -244,6 +241,7 @@ async def test_restore_after_settings_change(
     assert result["documents"] >= 1
     chunks, _ = await other.get_evidence("биомасса")
     assert chunks  # после переиндексации контекст доступен
+
 
 async def test_stale_schema_version_chunks_are_skipped(
     service_app, chunk_store, stub_llm, sample_text
@@ -273,6 +271,7 @@ async def test_schema_migration_rebuilds_embeddings(
 
     # Эмулируем изменение схемы: старые чанки имеют версию 999, а текущая — SCHEMA_VERSION
     from app.services.chunk_store import SCHEMA_VERSION
+
     for item in chunk_store._data["global"].values():
         item.schema_version = 999  # старая версия
 

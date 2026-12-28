@@ -59,17 +59,26 @@ def test_document_from_ref_with_error_status() -> None:
 
 def test_document_from_row_uses_chunks_count(db, admin_user) -> None:
     row = docs_repo.upsert_document(
-        db, dockey="dockey-1", docname="biomass", title="Биомасса",
-        filename="biomass.md", path="/data/biomass.md", size_bytes=100,
-        chunk_count=7, category=DocumentCategory.project_draft,
-        visibility=DocumentVisibility.session, session_id=None,
-        owner_user_id=admin_user.id, added_by=admin_user.id,
-        tags=[" море ", "Баренцево"])
+        db,
+        dockey="dockey-1",
+        docname="biomass",
+        title="Биомасса",
+        filename="biomass.md",
+        path="/data/biomass.md",
+        size_bytes=100,
+        chunk_count=7,
+        category=DocumentCategory.project_draft,
+        visibility=DocumentVisibility.session,
+        session_id=None,
+        owner_user_id=admin_user.id,
+        added_by=admin_user.id,
+        tags=[" море ", "Баренцево"],
+    )
 
     out = document_from_row(row)
 
     assert out.id == row.id
-    assert out.chunk_count == 7          # ORM называет поле chunks_count
+    assert out.chunk_count == 7  # ORM называет поле chunks_count
     assert out.tags == ["море", "Баренцево"]
     assert out.category == "project_draft"
     assert out.visibility == "session"

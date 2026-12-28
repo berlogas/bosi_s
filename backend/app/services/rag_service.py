@@ -127,17 +127,26 @@ class RagFusionService:
     # ------------------------------------------------------------- каталог
     @staticmethod
     def load_catalog(
-        db: Session, session_id: str | None,
+        db: Session,
+        session_id: str | None,
         config: str | None = None,
     ) -> tuple[DocumentCatalog, str]:
         """Собрать метаданные документов (сессии + глобальные) и отпечаток индекса."""
         catalog = EvidenceRetriever._load_catalog(db, session_id)
         from app.db.models import Document, DocumentStatus
-        rows = list(db.scalars(__import__('sqlalchemy').select(Document).where(
-            Document.status != DocumentStatus.error,
-            Document.session_id.is_(None) if session_id is None
-            else (Document.session_id == session_id) | Document.session_id.is_(None),
-        )))
+
+        rows = list(
+            db.scalars(
+                __import__("sqlalchemy")
+                .select(Document)
+                .where(
+                    Document.status != DocumentStatus.error,
+                    Document.session_id.is_(None)
+                    if session_id is None
+                    else (Document.session_id == session_id) | Document.session_id.is_(None),
+                )
+            )
+        )
         chunks = sum(row.chunks_count or 0 for row in rows)
         stamp = index_stamp(session_id, len(rows), chunks, config)
         return catalog, stamp
@@ -154,7 +163,8 @@ class RagFusionService:
     ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         """Только источники, без генерации."""
         return await self._retriever.retrieve(
-            db, query=query, session_id=session_id, mode=mode, k=k)
+            db, query=query, session_id=session_id, mode=mode, k=k
+        )
 
     # ------------------------------------------------------------- ответ
     async def answer(
@@ -172,14 +182,19 @@ class RagFusionService:
         """Полный цикл: слияние коллекций -> rerank -> генерация."""
         # Режим агента: итеративный поиск через PaperQA agent_query
         if mode == SearchMode.agent:
-            service = self.registry.session_service(session_id) if session_id \
+            service = (
+                self.registry.session_service(session_id)
+                if session_id
                 else self.registry.global_service()
+            )
             result = await service.agent_ask(query, max_sources=max_sources)
             return FusionResult(
                 answer=result,
                 sources=[],
                 references=result.citations,
-                mode=mode, question=query, from_cache=False,
+                mode=mode,
+                question=query,
+                from_cache=False,
                 stats={"candidates": 0, "selected": 0, "agent": True},
             )
         catalog, stamp = self.load_catalog(db, session_id, self._config_stamp)

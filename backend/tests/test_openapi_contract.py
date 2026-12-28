@@ -36,9 +36,7 @@ def test_openapi_spec_matches_code(_test_settings) -> None:
     report = diff_report(load_committed(), load_actual())
     if report:
         write_report(report)  # отчёт уедет артефактом CI, локально останется в .test_data
-    assert not report, (
-        f"{SPEC_PATH} разошёлся с кодом:\n\n{report}"
-    )
+    assert not report, f"{SPEC_PATH} разошёлся с кодом:\n\n{report}"
 
 
 def test_diff_report_names_changed_schema() -> None:
@@ -48,8 +46,14 @@ def test_diff_report_names_changed_schema() -> None:
     глазами в CI, — пустой или бессодержательный отчёт хуже падения.
     """
     report = diff_report(
-        {"paths": {"/a": {"get": {"summary": "A"}}}, "components": {"schemas": {"S": {"type": "object"}}}},
-        {"paths": {"/a": {"get": {"summary": "A (правка)"}}}, "components": {"schemas": {"S": {"type": "string"}}}},
+        {
+            "paths": {"/a": {"get": {"summary": "A"}}},
+            "components": {"schemas": {"S": {"type": "object"}}},
+        },
+        {
+            "paths": {"/a": {"get": {"summary": "A (правка)"}}},
+            "components": {"schemas": {"S": {"type": "string"}}},
+        },
     )
 
     assert "изменились: /a" in report
@@ -60,7 +64,10 @@ def test_diff_report_names_changed_schema() -> None:
 
 def test_diff_report_empty_when_specs_equal() -> None:
     """Совпадение контрактов не порождает отчёт — иначе CI краснеет впустую."""
-    spec = {"paths": {"/a": {"get": {"summary": "A"}}}, "components": {"schemas": {"S": {"type": "object"}}}}
+    spec = {
+        "paths": {"/a": {"get": {"summary": "A"}}},
+        "components": {"schemas": {"S": {"type": "object"}}},
+    }
 
     assert diff_report(spec, spec) == ""
 

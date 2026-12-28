@@ -57,10 +57,8 @@ async def purge_sessions(retention_days: int | None = None) -> dict[str, Any]:
         removed_files += cleaned["files_removed"]
         chunks_removed += cleaned["chunks_removed"]
 
-    log.info("reaper: purged=%d файлов=%d чанков=%d",
-             len(purged), removed_files, chunks_removed)
-    return {"purged": len(purged), "files_removed": removed_files,
-            "chunks_removed": chunks_removed}
+    log.info("reaper: purged=%d файлов=%d чанков=%d", len(purged), removed_files, chunks_removed)
+    return {"purged": len(purged), "files_removed": removed_files, "chunks_removed": chunks_removed}
 
 
 def archive_expired() -> list[str]:
@@ -75,8 +73,8 @@ def purge_expired_refresh_tokens() -> int:
         from sqlalchemy import delete
 
         result = db.execute(
-            delete(RefreshToken).where(
-                RefreshToken.expires_at < utcnow() - timedelta(days=7)))
+            delete(RefreshToken).where(RefreshToken.expires_at < utcnow() - timedelta(days=7))
+        )
         db.commit()
         return int(result.rowcount or 0)
 
@@ -92,8 +90,7 @@ def vacuum_audit(db: Session) -> bool:
     if not get_settings().is_sqlite:
         return False
     try:
-        with db.get_bind().connect().execution_option(
-                isolation_level="AUTOCOMMIT") as conn:
+        with db.get_bind().connect().execution_option(isolation_level="AUTOCOMMIT") as conn:
             conn.execute(text("VACUUM"))
     except Exception:  # файл может быть занят — не повод ронять reaper
         log.warning("reaper: VACUUM не выполнен", exc_info=True)
@@ -116,14 +113,15 @@ async def prune_audit_if_due(force: bool = False) -> dict[str, Any]:
     with factory() as db:
         result = prune_audit_repo(db)
         if result["needs_vacuum"] and settings.audit_vacuum:
-            result["vacuumed"] = await anyio.to_thread.run_sync(
-                vacuum_audit, db)
+            result["vacuumed"] = await anyio.to_thread.run_sync(vacuum_audit, db)
 
     if result["removed_total"]:
         log.info(
             "reaper: аудит — удалено по сроку=%d по объёму=%d, осталось=%d, vacuum=%s",
-            result["removed_by_age"], result["removed_overflow"],
-            result["total"], result.get("vacuumed", False),
+            result["removed_by_age"],
+            result["removed_overflow"],
+            result["total"],
+            result.get("vacuumed", False),
         )
     return result
 
@@ -136,16 +134,14 @@ async def reaper_once() -> dict[str, Any]:
     purged = await purge_sessions()
     tokens = await anyio.to_thread.run_sync(purge_expired_refresh_tokens)
     audit_result = await prune_audit_if_due()
-    return {"archived": len(archived), **purged, "refresh_tokens": tokens,
-            "audit": audit_result}
+    return {"archived": len(archived), **purged, "refresh_tokens": tokens, "audit": audit_result}
 
 
 async def reaper_loop(interval_seconds: float | None = None) -> None:
     """Цикл с интервалом из конфигурации (по умолчанию 5 минут)."""
     settings = get_settings()
     interval = interval_seconds or settings.heartbeat_interval_minutes * 60
-    log.info("Reaper: интервал=%s c, retention=%s дней",
-             interval, settings.archive_retention_days)
+    log.info("Reaper: интервал=%s c, retention=%s дней", interval, settings.archive_retention_days)
     while True:
         try:
             await reaper_once()

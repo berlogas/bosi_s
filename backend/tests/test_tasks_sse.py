@@ -37,6 +37,7 @@ def finite_stream(monkeypatch):
     буферизует тело до конца. Авторизацию и роутинг проверяем на конечной
     заглушке, а бесконечность — прямой проверкой генератора ниже.
     """
+
     # Сигнатура совпадает с вызовом эндпоинта: он передаёт ещё и last_seq.
     async def stream(user_id: str, last_seq: int | None = None):
         yield 'data: {"id": "t-sse"}\n\n'
@@ -44,15 +45,13 @@ def finite_stream(monkeypatch):
     monkeypatch.setattr("app.api.tasks._task_event_stream", stream)
 
 
-async def _read_stream(client, url: str, user_id: str,
-                       headers: dict[str, str] | None = None):
+async def _read_stream(client, url: str, user_id: str, headers: dict[str, str] | None = None):
     """Прочитать конечный поток (см. `finite_stream`)."""
     response = await client.get(url, headers=headers or {}, timeout=10.0)
     return response, response.content
 
 
-async def _collect_events(user_id: str, tasks: list[Task],
-                          count: int) -> list[str]:
+async def _collect_events(user_id: str, tasks: list[Task], count: int) -> list[str]:
     """Прямой проход по генератору: поток не должен закрыться на `finished`."""
     stream = tasks_api._task_event_stream(user_id)
 
@@ -85,8 +84,9 @@ async def _collect_events(user_id: str, tasks: list[Task],
 
 async def _login(client, username: str, password: str) -> tuple[str, str]:
     """(user_id, access_token) — подписке нужно знать id пользователя."""
-    response = await client.post("/api/auth/login",
-                                 json={"username": username, "password": password})
+    response = await client.post(
+        "/api/auth/login", json={"username": username, "password": password}
+    )
     assert response.status_code == 200, response.text
     body = response.json()
     return body["user"]["id"], body["tokens"]["access_token"]
@@ -131,8 +131,7 @@ async def test_sse_does_not_stop_after_first_finished_task(client, researcher_us
     user_id, _ = await _login(client, "ivanov", "researcher-pass-123")
 
     def task(task_id: str, status: TaskStatus) -> Task:
-        return Task(id=task_id, kind="chat", title=task_id,
-                    status=status, user_id=user_id)
+        return Task(id=task_id, kind="chat", title=task_id, status=status, user_id=user_id)
 
     tasks = [
         task("t-first", TaskStatus.running),

@@ -19,8 +19,10 @@ def factory(db_engine, monkeypatch):
     import app.db.session as session_module
 
     monkeypatch.setattr(
-        session_module, "_session_factory",
-        sessionmaker(bind=db_engine, expire_on_commit=False, future=True))
+        session_module,
+        "_session_factory",
+        sessionmaker(bind=db_engine, expire_on_commit=False, future=True),
+    )
     return session_module.get_session_factory
 
 
@@ -38,8 +40,12 @@ def leases():
 def user(db):
     from app.core.security import hash_password
 
-    return create_user(db, username="ivanov", password="password-1234",
-                       hashed_password=hash_password("password-1234"))
+    return create_user(
+        db,
+        username="ivanov",
+        password="password-1234",
+        hashed_password=hash_password("password-1234"),
+    )
 
 
 # --------------------------------------------------------------------------- аренды
@@ -130,8 +136,7 @@ async def test_reaper_archives_expired_session(factory, db, user) -> None:
     assert db.get(type(fresh), fresh.id).status is SessionStatus.active
 
 
-async def test_reaper_purges_old_archive(factory, db, user, tmp_path,
-                                         stub_registry) -> None:
+async def test_reaper_purges_old_archive(factory, db, user, tmp_path, stub_registry) -> None:
     from app.db.models import DocumentCategory, DocumentVisibility
     from app.db.repositories.documents import upsert_document
     from app.workers.reaper import reaper_once
@@ -143,13 +148,21 @@ async def test_reaper_purges_old_archive(factory, db, user, tmp_path,
     stored_file = session_dir / "paper.md"
     stored_file.write_text("# Статья\n\nХлорофилл 1.85.\n", encoding="utf-8")
 
-    upsert_document(db, dockey="d1", docname="paper", title="Статья",
-                    filename="paper.md", path=str(stored_file), size_bytes=10,
-                    category=DocumentCategory.temp_literature,
-                    visibility=DocumentVisibility.session, session_id=session.id,
-                    owner_user_id=user.id, added_by=user.id)
-    await stub_registry.session_service(session.id).add_file(stored_file,
-                                                            session_id=session.id)
+    upsert_document(
+        db,
+        dockey="d1",
+        docname="paper",
+        title="Статья",
+        filename="paper.md",
+        path=str(stored_file),
+        size_bytes=10,
+        category=DocumentCategory.temp_literature,
+        visibility=DocumentVisibility.session,
+        session_id=session.id,
+        owner_user_id=user.id,
+        added_by=user.id,
+    )
+    await stub_registry.session_service(session.id).add_file(stored_file, session_id=session.id)
     session.status = SessionStatus.archived
     session.archived_at = utcnow() - timedelta(days=session_ttl_days())
     db.commit()
@@ -192,10 +205,16 @@ async def test_reaper_purges_expired_refresh_tokens(factory, db, user) -> None:
     from app.db.models import RefreshToken
     from app.workers.reaper import reaper_once
 
-    db.add(RefreshToken(user_id=user.id, token_hash=hash_token("old"),
-                        expires_at=utcnow() - timedelta(days=30)))
-    db.add(RefreshToken(user_id=user.id, token_hash=hash_token("fresh"),
-                        expires_at=utcnow() + timedelta(days=5)))
+    db.add(
+        RefreshToken(
+            user_id=user.id, token_hash=hash_token("old"), expires_at=utcnow() - timedelta(days=30)
+        )
+    )
+    db.add(
+        RefreshToken(
+            user_id=user.id, token_hash=hash_token("fresh"), expires_at=utcnow() + timedelta(days=5)
+        )
+    )
     db.commit()
 
     result = await reaper_once()

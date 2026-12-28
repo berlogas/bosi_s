@@ -44,8 +44,7 @@ def test_dataset_documents_exist(dataset) -> None:
 
 
 def test_expected_context_facts_really_in_documents(dataset) -> None:
-    corpus = "\n".join(path.read_text(encoding="utf-8")
-                       for path in dataset.document_paths())
+    corpus = "\n".join(path.read_text(encoding="utf-8") for path in dataset.document_paths())
     missing: list[str] = []
     for case in dataset.cases:
         for snippet in case.expect_in_context:
@@ -55,8 +54,7 @@ def test_expected_context_facts_really_in_documents(dataset) -> None:
 
 
 def test_expected_answer_facts_really_in_documents(dataset) -> None:
-    corpus = "\n".join(path.read_text(encoding="utf-8")
-                       for path in dataset.document_paths())
+    corpus = "\n".join(path.read_text(encoding="utf-8") for path in dataset.document_paths())
     missing: list[str] = []
     for case in dataset.cases:
         for snippet in case.expect_in_answer:
@@ -76,9 +74,11 @@ def test_questions_are_unique_and_non_empty(dataset) -> None:
 def test_load_dataset_rejects_duplicates(tmp_path: Path) -> None:
     import json
 
-    payload = {"version": 1,
-               "documents": [{"id": "d", "path": "docs/x.md"}],
-               "cases": [{"id": "a", "question": "вопрос?"}]}
+    payload = {
+        "version": 1,
+        "documents": [{"id": "d", "path": "docs/x.md"}],
+        "cases": [{"id": "a", "question": "вопрос?"}],
+    }
     payload["cases"].append(dict(payload["cases"][0]))
     path = tmp_path / "dataset.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
@@ -91,9 +91,10 @@ def test_load_dataset_rejects_empty_cases(tmp_path: Path) -> None:
     import json
 
     path = tmp_path / "dataset.json"
-    path.write_text(json.dumps({"version": 1,
-                                "documents": [{"id": "d", "path": "x.md"}],
-                                "cases": []}), encoding="utf-8")
+    path.write_text(
+        json.dumps({"version": 1, "documents": [{"id": "d", "path": "x.md"}], "cases": []}),
+        encoding="utf-8",
+    )
 
     with pytest.raises(ValueError, match="пуст"):
         load_dataset(path)
@@ -108,10 +109,13 @@ def test_contains_is_normalized() -> None:
 
 
 def test_check_case_counts_hits_misses_and_forbidden() -> None:
-    case = EvalCase(id="x", question="Что было в 1762?",
-                    expect_in_context=("1762", "1775"),
-                    expect_in_answer=("1762", "1796"),
-                    forbidden=("Наполеон",))
+    case = EvalCase(
+        id="x",
+        question="Что было в 1762?",
+        expect_in_context=("1762", "1775"),
+        expect_in_answer=("1762", "1796"),
+        forbidden=("Наполеон",),
+    )
     contexts = ["В 1762 году произошёл переворот."]
     answer = "В 1762 году переворот устроил Наполеон."
 
@@ -128,8 +132,7 @@ def test_check_case_counts_hits_misses_and_forbidden() -> None:
 
 
 def test_check_case_without_answer_skips_answer_checks() -> None:
-    case = EvalCase(id="y", question="?", expect_in_answer=("1762",),
-                    forbidden=("Наполеон",))
+    case = EvalCase(id="y", question="?", expect_in_answer=("1762",), forbidden=("Наполеон",))
 
     result = check_case(case, ["контекст"], answer="")
 
@@ -164,8 +167,7 @@ def test_summarize_of_empty_results() -> None:
 
 
 def test_case_result_serializes() -> None:
-    result = CaseResult(case_id="a", question="?", answer="ответ",
-                        grounding={"ok": True})
+    result = CaseResult(case_id="a", question="?", answer="ответ", grounding={"ok": True})
 
     payload = result.to_dict()
 

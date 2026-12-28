@@ -106,8 +106,9 @@ def session_out(session: Any) -> SessionOut:
     return SessionOut.model_validate(session)
 
 
-def session_detail(session: Any, summary: dict[str, Any], days_left: int,
-                   writable: bool) -> SessionDetailOut:
+def session_detail(
+    session: Any, summary: dict[str, Any], days_left: int, writable: bool
+) -> SessionDetailOut:
     return SessionDetailOut(
         **session_out(session).model_dump(),
         summary=SessionSummaryOut(**summary),
@@ -116,9 +117,14 @@ def session_detail(session: Any, summary: dict[str, Any], days_left: int,
     )
 
 
-def session_resume(session: Any, summary: dict[str, Any], state: dict[str, Any],
-                   restored_documents: int, days_left: int,
-                   last_exchange: list[str] | None = None) -> SessionResumeOut:
+def session_resume(
+    session: Any,
+    summary: dict[str, Any],
+    state: dict[str, Any],
+    restored_documents: int,
+    days_left: int,
+    last_exchange: list[str] | None = None,
+) -> SessionResumeOut:
     return SessionResumeOut(
         session=session_out(session),
         summary=SessionSummaryOut(**summary),
@@ -127,6 +133,7 @@ def session_resume(session: Any, summary: dict[str, Any], state: dict[str, Any],
         days_left=days_left,
         last_exchange=last_exchange,
     )
+
 
 def project_out(project: Any) -> ProjectOut:
     """ORM `Project` -> DTO с нормализованным планом разделов."""

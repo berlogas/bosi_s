@@ -30,27 +30,19 @@ def session_collection(session_id: str) -> str:
 def collection_kind(collection: str) -> Any:
     from app.services.types import SourceKind
 
-    return (
-        SourceKind.SESSION
-        if collection.startswith(SESSION_PREFIX)
-        else SourceKind.GLOBAL
-    )
+    return SourceKind.SESSION if collection.startswith(SESSION_PREFIX) else SourceKind.GLOBAL
 
 
 def normalize_collection(collection: str) -> str:
     if not collection or collection == GLOBAL_COLLECTION:
         return GLOBAL_COLLECTION
-    return (
-        collection if collection.startswith(SESSION_PREFIX)
-        else session_collection(collection)
-    )
+    return collection if collection.startswith(SESSION_PREFIX) else session_collection(collection)
 
 
 class ServiceRegistry:
     """Реестр сервисов по коллекциям: один `Docs` на глобальную базу и на сессию."""
 
-    def __init__(self, app: Settings | None = None,
-                 store: ChunkStore | None = None) -> None:
+    def __init__(self, app: Settings | None = None, store: ChunkStore | None = None) -> None:
         self.app = app or get_settings()
         self.store = store or SqliteChunkStore()
         self._services: dict[str, PaperQA2Service] = {}
@@ -75,8 +67,7 @@ class ServiceRegistry:
         key = normalize_collection(collection)
         service = self._services.get(key)
         if service is None:
-            service = PaperQA2Service(
-                settings=self.app, collection=key, chunk_store=self.store)
+            service = PaperQA2Service(settings=self.app, collection=key, chunk_store=self.store)
             self._services[key] = service
         return service
 

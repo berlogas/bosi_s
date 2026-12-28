@@ -57,8 +57,9 @@ def create_user(
     return user
 
 
-def save_refresh_token(db: Session, user_id: str, token_hash: str,
-                       expires_at: datetime) -> RefreshToken:
+def save_refresh_token(
+    db: Session, user_id: str, token_hash: str, expires_at: datetime
+) -> RefreshToken:
     record = RefreshToken(user_id=user_id, token_hash=token_hash, expires_at=expires_at)
     db.add(record)
     db.commit()
@@ -114,9 +115,15 @@ def create_research_session(db: Session, user: User, title: str) -> ResearchSess
     return session
 
 
-def touch_session(db: Session, session: ResearchSession, *, action_type: str | None = None,
-                  action_label: str | None = None, note: str | None = None,
-                  snapshot: dict[str, Any] | None = None) -> ResearchSession:
+def touch_session(
+    db: Session,
+    session: ResearchSession,
+    *,
+    action_type: str | None = None,
+    action_label: str | None = None,
+    note: str | None = None,
+    snapshot: dict[str, Any] | None = None,
+) -> ResearchSession:
     """Продлевает TTL и обновляет точку возврата (вызывается heartbeat-ом)."""
     settings = get_settings()
     now = utcnow()
@@ -138,8 +145,7 @@ def list_user_sessions(db: Session, user_id: str) -> list[ResearchSession]:
     return list(
         db.scalars(
             select(ResearchSession)
-            .where(ResearchSession.user_id == user_id,
-                   ResearchSession.purged_at.is_(None))
+            .where(ResearchSession.user_id == user_id, ResearchSession.purged_at.is_(None))
             .order_by(ResearchSession.last_activity_at.desc())
         )
     )
@@ -212,6 +218,7 @@ def audit(
     db.commit()
     return entry
 
+
 def audit_stats(db: Session) -> dict[str, Any]:
     """Сводка по журналу: сколько записей и какая самая старая.
 
@@ -250,8 +257,7 @@ def prune_audit(
     settings = get_settings()
     days = settings.audit_retention_days if retention_days is None else retention_days
     rows_cap = settings.audit_max_rows if max_rows is None else max_rows
-    keep_actions = (settings.audit_protected_actions
-                    if protected is None else protected)
+    keep_actions = settings.audit_protected_actions if protected is None else protected
 
     protected_clauses = [AuditLog.action.like(f"{prefix}%") for prefix in keep_actions]
     never = or_(*protected_clauses) if protected_clauses else false()
@@ -261,8 +267,7 @@ def prune_audit(
 
     if days and days > 0:
         cutoff = utcnow() - timedelta(days=days)
-        result = db.execute(
-            delete(AuditLog).where(AuditLog.created_at < cutoff, ~never))
+        result = db.execute(delete(AuditLog).where(AuditLog.created_at < cutoff, ~never))
         removed_age = int(result.rowcount or 0)
         db.commit()
 
@@ -275,7 +280,8 @@ def prune_audit(
                 select(AuditLog.id)
                 .where(~never)
                 .order_by(AuditLog.created_at.asc())
-                .limit(overflow))
+                .limit(overflow)
+            )
             ids = list(victims)
             if ids:
                 db.execute(delete(AuditLog).where(AuditLog.id.in_(ids)))

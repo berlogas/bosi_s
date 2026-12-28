@@ -185,8 +185,7 @@ class InboxService:
         own = db is None
         session = db or factory()
         try:
-            return session.scalar(
-                select(InboxRun).where(InboxRun.status == InboxRunStatus.running))
+            return session.scalar(select(InboxRun).where(InboxRun.status == InboxRunStatus.running))
         finally:
             if own:
                 session.close()
@@ -226,11 +225,13 @@ class InboxService:
         for row in db.scalars(
             select(InboxFile).where(
                 InboxFile.run_id == run.id,
-                InboxFile.status.in_([
-                    InboxFileStatus.discovered,
-                    InboxFileStatus.parsed,
-                    InboxFileStatus.indexed,
-                ]),
+                InboxFile.status.in_(
+                    [
+                        InboxFileStatus.discovered,
+                        InboxFileStatus.parsed,
+                        InboxFileStatus.indexed,
+                    ]
+                ),
             )
         ):
             row.status = InboxFileStatus.failed
@@ -245,9 +246,7 @@ class InboxService:
         """Закрыть прогоны, оставшиеся `running` после рестарта, и убрать
         временные файлы `*.inbox-partial` из библиотеки."""
         closed = 0
-        for run in db.scalars(
-            select(InboxRun).where(InboxRun.status == InboxRunStatus.running)
-        ):
+        for run in db.scalars(select(InboxRun).where(InboxRun.status == InboxRunStatus.running)):
             self._fail_run(db, run, "Прогон прерван: процесс был перезапущен.")
             closed += 1
         for leftover in self.library_dir.rglob(f"*{_TEMP_SUFFIX}"):
@@ -311,13 +310,17 @@ class InboxService:
 
         # ---- 0. приём по типу и размеру
         if path.suffix.lower() not in {e.lower() for e in self.app.allowed_extensions}:
-            self._reject(db, run, row, REASON_UNSUPPORTED,
-                         f"Неподдерживаемый тип файла: {path.suffix or '(без расширения)'}")
+            self._reject(
+                db,
+                run,
+                row,
+                REASON_UNSUPPORTED,
+                f"Неподдерживаемый тип файла: {path.suffix or '(без расширения)'}",
+            )
             return
         limit_bytes = self.app.upload_max_mb * 1024 * 1024
         if row.size_bytes > limit_bytes:
-            self._reject(db, run, row, REASON_TOO_LARGE,
-                         f"Файл больше {self.app.upload_max_mb} МБ")
+            self._reject(db, run, row, REASON_TOO_LARGE, f"Файл больше {self.app.upload_max_mb} МБ")
             return
 
         # ---- 1. замена одноимённого документа
@@ -329,7 +332,8 @@ class InboxService:
             # в reason_text — этого достаточно для отчёта.
             row.reason_text = (
                 f"Заменён прежний документ «{replaced.filename}»: "
-                "файл с тем же именем считается исправленной версией")
+                "файл с тем же именем считается исправленной версией"
+            )
             run.replaced += 1
             db.commit()
 
@@ -337,8 +341,13 @@ class InboxService:
         try:
             ref = await service.add_file(str(path), title=path.stem)
         except Exception as exc:
-            self._fail(db, run, row, REASON_PARSE,
-                       f"Не удалось проиндексировать: {type(exc).__name__}: {exc}")
+            self._fail(
+                db,
+                run,
+                row,
+                REASON_PARSE,
+                f"Не удалось проиндексировать: {type(exc).__name__}: {exc}",
+            )
             return
         if ref is None:
             # Точное совпадение содержимого с уже загруженным — это не ошибка.
@@ -382,8 +391,7 @@ class InboxService:
             run.archived += 1
         db.commit()
 
-    def _reject(self, db: Session, run: InboxRun, row: InboxFile,
-                code: str, text: str) -> None:
+    def _reject(self, db: Session, run: InboxRun, row: InboxFile, code: str, text: str) -> None:
         row.status = InboxFileStatus.rejected
         row.stage = "rejected"
         row.reason_code = code
@@ -417,9 +425,14 @@ class InboxService:
             return None
         return target
 
-    def _archive_file(self, db: Session, row: InboxFile, source: Path,
-                      document: Document | None = None,
-                      keep_in_inbox: bool = False) -> Path | None:
+    def _archive_file(
+        self,
+        db: Session,
+        row: InboxFile,
+        source: Path,
+        document: Document | None = None,
+        keep_in_inbox: bool = False,
+    ) -> Path | None:
         """Перенести файл в постоянную библиотеку и обновить `documents.path`.
 
         Порядок именно такой (см. модуль-строку): сначала move, потом UPDATE,
@@ -433,8 +446,7 @@ class InboxService:
             staging = final.with_suffix(final.suffix + _TEMP_SUFFIX)
             shutil.move(str(source), str(staging))
         except OSError as exc:
-            self._fail(db, row.run, row, REASON_DISK,
-                       f"Не удалось перенести в библиотеку: {exc}")
+            self._fail(db, row.run, row, REASON_DISK, f"Не удалось перенести в библиотеку: {exc}")
             return None
 
         if document is not None:
@@ -504,8 +516,7 @@ class InboxService:
         except OSError as exc:
             log.warning("inbox: не удалось удалить прежний файл %s: %s", path, exc)
 
-    def _fail(self, db: Session, run: InboxRun, row: InboxFile,
-              code: str, text: str) -> None:
+    def _fail(self, db: Session, run: InboxRun, row: InboxFile, code: str, text: str) -> None:
         row.status = InboxFileStatus.failed
         row.stage = "failed"
         row.reason_code = code
@@ -516,13 +527,14 @@ class InboxService:
 
     # ------------------------------------------------------------- отчёты
     def runs(self, db: Session, limit: int = 20) -> list[InboxRun]:
-        return list(db.scalars(
-            select(InboxRun).order_by(InboxRun.started_at.desc()).limit(limit)))
+        return list(db.scalars(select(InboxRun).order_by(InboxRun.started_at.desc()).limit(limit)))
 
     def files_of(self, db: Session, run_id: str) -> list[InboxFile]:
-        return list(db.scalars(
-            select(InboxFile).where(InboxFile.run_id == run_id)
-            .order_by(InboxFile.rel_path)))
+        return list(
+            db.scalars(
+                select(InboxFile).where(InboxFile.run_id == run_id).order_by(InboxFile.rel_path)
+            )
+        )
 
     def get_run(self, db: Session, run_id: str) -> InboxRun:
         run = db.get(InboxRun, run_id)

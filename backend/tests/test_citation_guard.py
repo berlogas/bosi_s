@@ -41,8 +41,7 @@ def test_marker_out_of_range_is_removed() -> None:
 
 
 def test_duplicate_numbers_in_marker_collapse() -> None:
-    fixed, report = repair_markers("Факт (источник 2, источник 2).",
-                                   source_count=3)
+    fixed, report = repair_markers("Факт (источник 2, источник 2).", source_count=3)
 
     assert fixed == "Факт [2]."
     assert report.repaired == ["(источник 2, источник 2) → [2]"]
@@ -54,22 +53,27 @@ def test_repaired_markers_do_not_reach_the_user() -> None:
     Текст ответа уже корректен, пользователю нечего делать; подробности остаются
     в `repaired` для логов и stats.
     """
-    fixed, report = repair_markers("Факт (2b_context lines 0-47) и "
-                                   "(2b_context lines 0-47).",
-                                   source_count=3, sources=NAMED_SOURCES)
+    fixed, report = repair_markers(
+        "Факт (2b_context lines 0-47) и (2b_context lines 0-47).",
+        source_count=3,
+        sources=NAMED_SOURCES,
+    )
 
     assert fixed.count("[1]") == 2
     assert len(report.repaired) == 2
     assert report.warnings == [], "журнал починки не должен пугать пользователя"
 
 
-@pytest.mark.parametrize("marker, expected", [
-    ("(уровень 3)", "[3]"),
-    ("(цитата 1)", "[1]"),
-    ("(source 2)", "[2]"),
-    ("(degree 1)", "[1]"),
-    ("(степень1)", "[1]"),
-])
+@pytest.mark.parametrize(
+    "marker, expected",
+    [
+        ("(уровень 3)", "[3]"),
+        ("(цитата 1)", "[1]"),
+        ("(source 2)", "[2]"),
+        ("(degree 1)", "[1]"),
+        ("(степень1)", "[1]"),
+    ],
+)
 def test_synonym_markers_repaired(marker: str, expected: str) -> None:
     fixed, _ = repair_markers(f"Текст {marker} конец.", source_count=5)
 
@@ -78,8 +82,7 @@ def test_synonym_markers_repaired(marker: str, expected: str) -> None:
 
 # ----------------------------------------------------------------------- что не трогаем
 def test_legitimate_text_is_not_touched() -> None:
-    text = ("Полином (степень 2 полинома), список (1), "
-            "(см. источник 3), (степень доверия).")
+    text = "Полином (степень 2 полинома), список (1), (см. источник 3), (степень доверия)."
 
     fixed, report = repair_markers(text, source_count=5)
 
@@ -139,8 +142,7 @@ def test_empty_text_is_safe() -> None:
 
 
 def test_markers_dropped_when_no_sources() -> None:
-    fixed, report = repair_markers("Ответ (источник 1) и (степень 2).",
-                                   source_count=0)
+    fixed, report = repair_markers("Ответ (источник 1) и (степень 2).", source_count=0)
 
     assert "источник" not in fixed
     assert "степень" not in fixed
@@ -148,13 +150,20 @@ def test_markers_dropped_when_no_sources() -> None:
 
 
 def test_report_serializes_for_api_stats() -> None:
-    _, report = repair_markers("Факт (степень 1) и (степень 9).",
-                               source_count=3)
+    _, report = repair_markers("Факт (степень 1) и (степень 9).", source_count=3)
     payload = report.to_dict()
 
-    assert set(payload) == {"ok", "changed", "repaired", "dropped",
-                            "reflowed", "cited", "dangling", "uncited",
-                            "warnings"}
+    assert set(payload) == {
+        "ok",
+        "changed",
+        "repaired",
+        "dropped",
+        "reflowed",
+        "cited",
+        "dangling",
+        "uncited",
+        "warnings",
+    }
     assert payload["ok"] is False
     assert payload["repaired"] and payload["dropped"]
     assert payload["warnings"]
@@ -199,8 +208,9 @@ NAMED_SOURCES = [
 
 
 def test_named_marker_resolves_to_source_number() -> None:
-    fixed, report = repair_markers("Факт (2b_context lines 47-77) подтверждён.",
-                                   source_count=3, sources=NAMED_SOURCES)
+    fixed, report = repair_markers(
+        "Факт (2b_context lines 47-77) подтверждён.", source_count=3, sources=NAMED_SOURCES
+    )
 
     assert fixed == "Факт [2] подтверждён."
     assert report.repaired == ["(2b_context lines 47-77) → [2]"]
@@ -210,24 +220,26 @@ def test_named_marker_resolves_to_source_number() -> None:
 
 def test_named_marker_maps_by_docname_after_reindex() -> None:
     """Номера строк сместились при переиндексации — документ в выдаче один."""
-    fixed, _ = repair_markers("Факт (hot_facts lines 5-9).",
-                              source_count=3, sources=NAMED_SOURCES)
+    fixed, _ = repair_markers("Факт (hot_facts lines 5-9).", source_count=3, sources=NAMED_SOURCES)
 
     assert fixed == "Факт [3]."
 
 
 def test_named_marker_exact_match_beats_docname_rule() -> None:
-    fixed, _ = repair_markers("Первый (2b_context lines 0-47) и хвост "
-                              "(2b_context lines 47-77).",
-                              source_count=3, sources=NAMED_SOURCES)
+    fixed, _ = repair_markers(
+        "Первый (2b_context lines 0-47) и хвост (2b_context lines 47-77).",
+        source_count=3,
+        sources=NAMED_SOURCES,
+    )
 
     assert fixed == "Первый [1] и хвост [2]."
 
 
 def test_ambiguous_named_marker_is_dropped() -> None:
     """Документ известен, но фрагментов несколько — номер не выдумать."""
-    fixed, report = repair_markers("Факт (2b_context lines 99-199).",
-                                   source_count=3, sources=NAMED_SOURCES)
+    fixed, report = repair_markers(
+        "Факт (2b_context lines 99-199).", source_count=3, sources=NAMED_SOURCES
+    )
 
     assert fixed == "Факт."
     assert report.dropped == ["(2b_context lines 99-199)"]
@@ -236,8 +248,9 @@ def test_ambiguous_named_marker_is_dropped() -> None:
 
 
 def test_named_marker_of_unknown_document_is_dropped() -> None:
-    fixed, report = repair_markers("Факт (no_such_file lines 0-0).",
-                                   source_count=3, sources=NAMED_SOURCES)
+    fixed, report = repair_markers(
+        "Факт (no_such_file lines 0-0).", source_count=3, sources=NAMED_SOURCES
+    )
 
     assert "no_such_file" not in fixed
     assert report.dropped == ["(no_such_file lines 0-0)"]
@@ -253,24 +266,24 @@ def test_ordinary_parens_survive_named_pass() -> None:
         "Цитата (hot lines 0-12 extra) — хвост лишний.",
     )
     for text in samples:
-        fixed, report = repair_markers(text, source_count=3,
-                                       sources=NAMED_SOURCES)
+        fixed, report = repair_markers(text, source_count=3, sources=NAMED_SOURCES)
         assert fixed == text, text
         assert report.changed is False, text
 
 
 def test_named_markers_kept_when_sources_not_passed() -> None:
     """Без списка источников резолвить нечего — текст не трогаем."""
-    fixed, report = repair_markers("Факт (2b_context lines 0-0).",
-                                   source_count=3)
+    fixed, report = repair_markers("Факт (2b_context lines 0-0).", source_count=3)
 
     assert "(2b_context lines 0-0)" in fixed
     assert report.changed is False
 
 
 def test_mixed_markers_in_one_answer() -> None:
-    text = ("Политика (степень 1) и родословная (2b_context lines 47-77), "
-            "а также (no_such_file lines 0-0).")
+    text = (
+        "Политика (степень 1) и родословная (2b_context lines 47-77), "
+        "а также (no_such_file lines 0-0)."
+    )
 
     fixed, report = repair_markers(text, source_count=3, sources=NAMED_SOURCES)
 
@@ -284,16 +297,18 @@ def test_real_cached_answer_gets_numeric_references() -> None:
     import json
     from pathlib import Path
 
-    path = (Path(__file__).resolve().parents[2]
-            / "data/pqa/answers/f3"
-            / "f3e0d735ef56953bea1feae44044dd978bccc9d0030e2a25cb1f84e07a9421c8.json")
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "data/pqa/answers/f3"
+        / "f3e0d735ef56953bea1feae44044dd978bccc9d0030e2a25cb1f84e07a9421c8.json"
+    )
     if not path.exists():
         pytest.skip("нет кэша ответов (data/ не в репозитории)")
     payload = json.loads(path.read_text(encoding="utf-8"))
 
-    fixed, report = repair_markers(payload["answer"],
-                                   source_count=len(payload["sources"]),
-                                   sources=payload["sources"])
+    fixed, report = repair_markers(
+        payload["answer"], source_count=len(payload["sources"]), sources=payload["sources"]
+    )
 
     assert "lines 0-0" not in fixed
     assert "lines 0-47" not in fixed
@@ -307,8 +322,7 @@ def test_real_cached_answer_gets_numeric_references() -> None:
 # ------------------------------------------------- блок References и ссылки без скобок
 def test_reference_line_dropped_when_no_link_resolves() -> None:
     """Запись «2.: цитата» хуже, чем отсутствие записи — удаляем строку."""
-    text = ("Факт подтверждён.\n\nReferences\n\n"
-            "1. (no_such_file lines 0-0): выдуманная цитата\n")
+    text = "Факт подтверждён.\n\nReferences\n\n1. (no_such_file lines 0-0): выдуманная цитата\n"
 
     fixed, report = repair_markers(text, source_count=2, sources=NAMED_SOURCES)
 
@@ -322,16 +336,14 @@ def test_reference_line_dropped_when_no_link_resolves() -> None:
 
 
 def test_reference_line_survives_when_one_link_resolves() -> None:
-    text = ("References\n\n"
-            "1. (2b_context lines 47-77): доклад\n"
-            "2. (ghost lines 0-0): выдумка\n")
+    text = "References\n\n1. (2b_context lines 47-77): доклад\n2. (ghost lines 0-0): выдумка\n"
 
     fixed, report = repair_markers(text, source_count=2, sources=NAMED_SOURCES)
 
-    assert "1. [2] доклад" in fixed      # двоеточие убрано для markdown
+    assert "1. [2] доклад" in fixed  # двоеточие убрано для markdown
     assert "1. [2]:" not in fixed
     assert "выдумка" not in fixed
-    assert "References" in fixed   # запись осталась — заголовок на месте
+    assert "References" in fixed  # запись осталась — заголовок на месте
     assert report.dropped == ["(ghost lines 0-0)"]
 
 
@@ -356,20 +368,20 @@ def test_bare_marker_in_prose_is_rewritten() -> None:
 
 def test_bare_marker_of_unknown_or_ambiguous_document_stays() -> None:
     samples = (
-        "См. no_such_file lines 0-0 в приложении.",   # документа нет в выдаче
-        "См. 2b_context lines 47-77 в приложении.",   # фрагментов четыре
+        "См. no_such_file lines 0-0 в приложении.",  # документа нет в выдаче
+        "См. 2b_context lines 47-77 в приложении.",  # фрагментов четыре
     )
     for text in samples:
-        fixed, report = repair_markers(text, source_count=3,
-                                       sources=NAMED_SOURCES)
+        fixed, report = repair_markers(text, source_count=3, sources=NAMED_SOURCES)
         assert fixed == text, text
         assert report.changed is False, text
 
 
 def test_parenthesized_marker_is_not_touched_twice() -> None:
     """Скобочный маркер обрабатывает основной проход, а не проход по прозе."""
-    fixed, _ = repair_markers("Факт (hot_facts lines 0-12) тут.",
-                              source_count=3, sources=NAMED_SOURCES)
+    fixed, _ = repair_markers(
+        "Факт (hot_facts lines 0-12) тут.", source_count=3, sources=NAMED_SOURCES
+    )
 
     assert fixed == "Факт [3] тут."
 
@@ -381,9 +393,11 @@ def test_reference_entry_loses_colon_for_markdown() -> None:
     съедается — в ответе оставались одни номера. Двоеточие убираем,
     номера и текст записи не меняются, это косметика, а не поломка.
     """
-    text = ("Факт [2] и [3].\n\nReferences\n\n"
-            "1. [2]: ekaterina_hot_facts (загружено пользователем)\n\n"
-            "2. [3]: ekaterina_context (загружено пользователем)")
+    text = (
+        "Факт [2] и [3].\n\nReferences\n\n"
+        "1. [2]: ekaterina_hot_facts (загружено пользователем)\n\n"
+        "2. [3]: ekaterina_context (загружено пользователем)"
+    )
     fixed, report = repair_markers(text, source_count=3)
 
     assert "]:" not in fixed
@@ -403,7 +417,9 @@ def test_multi_document_marker_resolves_to_all_numbers() -> None:
     """
     fixed, report = repair_markers(
         "Родилась в Штеттине (2b_context lines 0-47, hot_facts lines 0-12).",
-        source_count=3, sources=NAMED_SOURCES)
+        source_count=3,
+        sources=NAMED_SOURCES,
+    )
 
     assert fixed.endswith("[1, 3].")
     assert report.dropped == []
@@ -414,6 +430,8 @@ def test_multi_marker_with_unknown_part_is_not_guessed() -> None:
     """Если часть не разрешилась, маркер не угадываем — удаляем целиком."""
     _, report = repair_markers(
         "Факт (2b_context lines 0-47, no_such_file lines 0-1).",
-        source_count=3, sources=NAMED_SOURCES)
+        source_count=3,
+        sources=NAMED_SOURCES,
+    )
 
     assert report.dropped == ["(2b_context lines 0-47, no_such_file lines 0-1)"]

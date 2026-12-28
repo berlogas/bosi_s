@@ -24,22 +24,23 @@ def current_version(plan: SectionPlan) -> SectionVersion | None:
 
 def project_sections(project: Project) -> list[dict[str, Any]]:
     """Разделы проекта с текстом — из планов и их текущих версий."""
-    plans = sorted(getattr(project, "section_plans", None) or [],
-                   key=lambda p: p.order)
+    plans = sorted(getattr(project, "section_plans", None) or [], key=lambda p: p.order)
     if not plans:
         return []
 
     sections: list[dict[str, Any]] = []
     for plan in plans:
         version = current_version(plan)
-        sections.append({
-            "name": plan.name,
-            "required": plan.required,
-            "order": plan.order,
-            "word_target": plan.word_target,
-            "notes": plan.notes,
-            "content_md": (version.content_md if version else "") or "",
-        })
+        sections.append(
+            {
+                "name": plan.name,
+                "required": plan.required,
+                "order": plan.order,
+                "word_target": plan.word_target,
+                "notes": plan.notes,
+                "content_md": (version.content_md if version else "") or "",
+            }
+        )
     return sections
 
 

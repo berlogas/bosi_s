@@ -36,14 +36,13 @@ async def heartbeat_once() -> int:
 
         from app.db.models import ResearchSession
 
-        for session in db.scalars(
-            select(ResearchSession).where(ResearchSession.id.in_(live))
-        ):
+        for session in db.scalars(select(ResearchSession).where(ResearchSession.id.in_(live))):
             if session.purged_at is not None or session.status not in WRITABLE_STATUSES:
                 leases.drop(session.id)
                 continue
-            touch_session(db, session, action_type="session.heartbeat",
-                          action_label="Сессия открыта")
+            touch_session(
+                db, session, action_type="session.heartbeat", action_label="Сессия открыта"
+            )
             touched += 1
     log.debug("heartbeat: живых сессий=%d, продлено=%d", len(live), touched)
     return touched

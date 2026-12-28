@@ -48,8 +48,10 @@ async def test_live_ask_on_russian_fixture(live_service, sample_text, sample_csv
     assert result.formatted_answer.strip()
     assert result.context, "контекст не собран"
     # локализация: ответ на русском с сохранением терминов
-    assert any(term in result.formatted_answer.lower() for term in (
-        "хлорофилл", "биомасс", "баренцев", "gf/f")), result.formatted_answer[:400]
+    assert any(
+        term in result.formatted_answer.lower()
+        for term in ("хлорофилл", "биомасс", "баренцев", "gf/f")
+    ), result.formatted_answer[:400]
     assert result.used_context is True  # контекст не переискался
 
 

@@ -33,8 +33,9 @@ def normalize_query(text: str) -> str:
     return _NORMALIZE_RE.sub(" ", (text or "").strip().lower())
 
 
-def index_stamp(session_id: str | None, doc_count: int, chunk_count: int,
-                config: str | None = None) -> str:
+def index_stamp(
+    session_id: str | None, doc_count: int, chunk_count: int, config: str | None = None
+) -> str:
     """Отпечаток того, на чём стоит закэшированный ответ.
 
     `config` — отпечаток настроек (промпты, модель, размер чанков). Без него
@@ -63,27 +64,32 @@ class CachedAnswer:
     checks: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {"answer": self.answer, "sources": self.sources,
-                "citations": self.citations, "seconds": self.seconds,
-                "created_at": self.created_at,
-                "checks": self.checks}
+        return {
+            "answer": self.answer,
+            "sources": self.sources,
+            "citations": self.citations,
+            "seconds": self.seconds,
+            "created_at": self.created_at,
+            "checks": self.checks,
+        }
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> CachedAnswer:
         checks = raw.get("checks")
-        return cls(answer=str(raw.get("answer", "")),
-                   sources=list(raw.get("sources") or []),
-                   citations=list(raw.get("citations") or []),
-                   # Записи, записанные до округления, могли сохранить сырой
-                   # float (12.157697999999073) — нормализуем на чтении.
-                   seconds=round(float(raw.get("seconds") or 0.0)),
-                   created_at=float(raw.get("created_at") or 0.0),
-                   checks=dict(checks) if isinstance(checks, dict) else None)
+        return cls(
+            answer=str(raw.get("answer", "")),
+            sources=list(raw.get("sources") or []),
+            citations=list(raw.get("citations") or []),
+            # Записи, записанные до округления, могли сохранить сырой
+            # float (12.157697999999073) — нормализуем на чтении.
+            seconds=round(float(raw.get("seconds") or 0.0)),
+            created_at=float(raw.get("created_at") or 0.0),
+            checks=dict(checks) if isinstance(checks, dict) else None,
+        )
 
 
 class AnswerCache:
-    def __init__(self, root: Path | None = None, ttl_seconds: float | None = None
-                 ) -> None:
+    def __init__(self, root: Path | None = None, ttl_seconds: float | None = None) -> None:
         settings = get_settings()
         self.root = root or (settings.resolved_pqa_home / "answers")
         self.ttl = ttl_seconds if ttl_seconds is not None else 24 * 3600
@@ -99,8 +105,7 @@ class AnswerCache:
         path = self._path(key)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(payload.to_dict(), ensure_ascii=False),
-                            encoding="utf-8")
+            path.write_text(json.dumps(payload.to_dict(), ensure_ascii=False), encoding="utf-8")
         except OSError as exc:
             log.warning("answer_cache: не удалось записать %s: %s", key[:12], exc)
 
@@ -127,13 +132,14 @@ class AnswerCache:
     async def get(self, key: str) -> CachedAnswer | None:
         return await anyio.to_thread.run_sync(self._read, key)
 
-    async def get_or_none(self, *, session_id: str | None, mode: str, query: str,
-                          stamp: str) -> CachedAnswer | None:
-        return await self.get(make_key(session_id=session_id, mode=mode,
-                                      query=query, stamp=stamp))
+    async def get_or_none(
+        self, *, session_id: str | None, mode: str, query: str, stamp: str
+    ) -> CachedAnswer | None:
+        return await self.get(make_key(session_id=session_id, mode=mode, query=query, stamp=stamp))
 
-    async def put_answer(self, *, session_id: str | None, mode: str, query: str,
-                         stamp: str, payload: CachedAnswer) -> str:
+    async def put_answer(
+        self, *, session_id: str | None, mode: str, query: str, stamp: str, payload: CachedAnswer
+    ) -> str:
         key = make_key(session_id=session_id, mode=mode, query=query, stamp=stamp)
         await self.put(key, payload)
         return key

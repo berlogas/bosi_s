@@ -7,7 +7,12 @@ requires-python = ">=3.11"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
-filterwarnings = ["ignore::DeprecationWarning"]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    # litellm/paperqa: внутренний обработчик создаёт корутину и не дожидается её
+    # в быстрых тестах fusion. Предупреждение чужое, к коду репозитория не относится.
+    "ignore:coroutine 'BaseLLMHTTPHandler.async_completion' was never awaited:RuntimeWarning",
+]
 addopts = "-m 'not integration'"
 markers = ["integration: требует живого Ollama (медленные тесты)"]
 

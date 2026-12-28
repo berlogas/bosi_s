@@ -62,8 +62,9 @@ def test_path_outside_session_is_rejected(session_tree) -> None:
 
 def test_parent_traversal_is_rejected(session_tree) -> None:
     """`..` не должен выводить за пределы каталога сессии."""
-    escape = session_tree / "sessions" / "sess-123" / "uploads" / ".." / ".." \
-        / ".." / "etc" / "passwd"
+    escape = (
+        session_tree / "sessions" / "sess-123" / "uploads" / ".." / ".." / ".." / "etc" / "passwd"
+    )
     with pytest.raises(ForbiddenError):
         validate_session_import("sess-123", str(escape))
 
@@ -122,8 +123,7 @@ def test_external_paths_blocked_by_default(session_tree) -> None:
         validate_global_import(str(outside))
 
 
-def test_external_paths_allowed_when_configured(session_tree,
-                                                service_app) -> None:
+def test_external_paths_allowed_when_configured(session_tree, service_app) -> None:
     """С флагом админ может импортировать из любого места каталога данных."""
     service_app.allow_external_import_paths = True
     inside_data = session_tree / "other_area.md"
@@ -132,8 +132,7 @@ def test_external_paths_allowed_when_configured(session_tree,
     assert validate_global_import(str(inside_data)).exists()
 
 
-def test_flag_does_not_open_files_outside_data_dir(session_tree,
-                                                   service_app) -> None:
+def test_flag_does_not_open_files_outside_data_dir(session_tree, service_app) -> None:
     """Даже с флагом файлы за пределами data_dir остаются недоступны."""
     service_app.allow_external_import_paths = True
     outside = session_tree.parent / "elsewhere.md"
@@ -155,8 +154,10 @@ def test_resolve_import_path_returns_absolute(session_tree) -> None:
 
 def test_must_exist_can_be_relaxed(session_tree) -> None:
     future = session_tree / "documents" / "later.csv"
-    assert resolve_import_path(str(future), [session_tree / "documents"],
-                               must_exist=False).name == "later.csv"
+    assert (
+        resolve_import_path(str(future), [session_tree / "documents"], must_exist=False).name
+        == "later.csv"
+    )
 
 
 def test_ensure_within_rejects_escape(session_tree) -> None:
@@ -258,16 +259,16 @@ def test_good_secret_key_passes() -> None:
     # через sentence-transformers -> paperqa) вызывает `load_dotenv` при импорте,
     # поэтому переменные локального .env уже лежат в os.environ и запрещаются флагом
     # явно — тест проверяет чистую конфигурацию, а не машину разработчика.
-    settings = Settings(_env_file=None, evidence_skip_summary=False,
-                        secret_key="x" * 48)
+    settings = Settings(_env_file=None, evidence_skip_summary=False, secret_key="x" * 48)
     assert settings.validate_runtime() == []
 
 
 def test_prod_issues_are_warned() -> None:
     from app.config import Settings
 
-    settings = Settings(secret_key="y" * 48, environment="prod", debug=True,
-                        multimodal=True, offline_mode=False)
+    settings = Settings(
+        secret_key="y" * 48, environment="prod", debug=True, multimodal=True, offline_mode=False
+    )
     warnings = settings.validate_runtime()
 
     assert any("DEBUG" in w for w in warnings)
@@ -279,8 +280,7 @@ def test_external_import_flag_is_warned() -> None:
     from app.config import Settings
 
     settings = Settings(secret_key="z" * 48, allow_external_import_paths=True)
-    assert any("ALLOW_EXTERNAL_IMPORT_PATHS" in w
-               for w in settings.validate_runtime())
+    assert any("ALLOW_EXTERNAL_IMPORT_PATHS" in w for w in settings.validate_runtime())
 
 
 # --------------------------------------------------------------------------- метрики

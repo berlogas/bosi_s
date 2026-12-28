@@ -29,6 +29,7 @@ from paperqa.version import __version__ as pqa_version
 
 _installed = False
 
+
 # unstructured.partition.auto.partition падает с Segmentation fault на некоторых
 # офисных файлах (.xlsx, .docx, .pptx). Прямые partition_xlsx/docx/pptx работают
 # нормально. Подменяем auto-partitioner, чтобы для офисных файлов вызывать
@@ -73,6 +74,7 @@ def _install_office_partition_patch() -> None:
         else:
             # fallback к auto для неизвестных расширений
             from unstructured.partition.auto import partition as _auto_partition
+
             elements = _auto_partition(str(path), **kwargs)
 
         content_dict: dict[str, Any] = {}
@@ -137,9 +139,7 @@ def parse_text_utf8(
 
     if html:
         if not isinstance(text, str):
-            raise NotImplementedError(
-                "HTML parsing is not yet set up to work with split_lines."
-            )
+            raise NotImplementedError("HTML parsing is not yet set up to work with split_lines.")
         text = html2text(text)
         parsing_libraries.append(f"html2text ({html2text_version})")
         summary = "html"

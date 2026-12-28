@@ -63,6 +63,7 @@ def get_embedding_model(app: AppSettings) -> Any:
         json.dumps({}, sort_keys=True),
     )
 
+
 # Правило языка добавляется к дефолтному system-промпту paperqa.
 RU_RULE = (
     "LANGUAGE REQUIREMENT (обязательно): отвечай ТОЛЬКО на русском языке. "
@@ -106,9 +107,9 @@ EN_RULE = (
     "knowledge — if it is not in the context, do not write it. Answer briefly and "
     "straight to the point: no introduction, no conclusions, no filler.\n"
     "REFUSAL RULE: refuse only if NOT A SINGLE context fragment contains anything "
-    f"about the question — then reply exactly \"{CANNOT_ANSWER_PHRASE}.\" If at "
+    f'about the question — then reply exactly "{CANNOT_ANSWER_PHRASE}." If at '
     "least one fragment does, answer from it even if the coverage is partial: say "
-    "so in words (\"the context only mentions...\"), do not refuse."
+    'so in words ("the context only mentions..."), do not refuse.'
 )
 
 LANGUAGE_RULES = {"ru": RU_RULE, "en": EN_RULE}
@@ -127,9 +128,9 @@ _QA_GROUNDING = (
     "GROUNDING RULES (mandatory):\n"
     "- State ONLY facts that are explicitly present in the context above. Never "
     "add names, dates, numbers, kinship or events from your own knowledge.\n"
-    f'- If NO context fragment contains anything about the question, reply '
+    f"- If NO context fragment contains anything about the question, reply "
     f'exactly "{CANNOT_ANSWER_PHRASE}." If at least one fragment does, answer from '
-    'it and note in words that the context covers only part of the question.\n'
+    "it and note in words that the context covers only part of the question.\n"
     "- Answer directly and briefly: no introduction, no conclusions, no filler "
     "and no article structure. This answer will be used directly, so do not add "
     "any extraneous information.\n"
@@ -139,8 +140,8 @@ _QA_GROUNDING = (
     # запрещаем и имён файлов, и диапазонов строк.
     "- Cite with the context keys ONLY, e.g. (pqac-1a2b3c4d) — the ones listed "
     "under Valid Keys. Never cite a file name, a document name, a fragment name "
-    "or a line range: no \"(report.md)\", no \"(document lines 10-44)\", no "
-    "\"(page 3)\". Such markers are discarded as broken links."
+    'or a line range: no "(report.md)", no "(document lines 10-44)", no '
+    '"(page 3)". Such markers are discarded as broken links.'
 )
 
 _built: dict[str, Settings] = {}
@@ -243,8 +244,7 @@ def build_pqa_settings(app: AppSettings | None = None, **overrides: Any) -> Sett
             # (settings.py:1223). Выставляем из нашей настройки, чтобы два
             # порога не расходились: наш работает до rerank, встроенный — при
             # сборке контекста. Наш — в шкале 0..1, здесь нужна целая шкала 0..10.
-            "evidence_relevance_score_cutoff": round(
-                app.evidence_min_relevance_score * 10),
+            "evidence_relevance_score_cutoff": round(app.evidence_min_relevance_score * 10),
             # Ollama на CPU последователен: параллельные запросы дают очередь в минуты
             "max_concurrent_requests": app.max_concurrent_requests,
         },
@@ -319,8 +319,7 @@ def chunk_fingerprint(settings: Settings) -> str:
             "page_size_limit": settings.parsing.page_size_limit,
         },
     }
-    return CHUNK_FINGERPRINT_PREFIX + hexdigest(
-        json.dumps(payload, sort_keys=True, default=str))
+    return CHUNK_FINGERPRINT_PREFIX + hexdigest(json.dumps(payload, sort_keys=True, default=str))
 
 
 def settings_fingerprint(settings: Settings) -> str:
@@ -340,8 +339,7 @@ def settings_fingerprint(settings: Settings) -> str:
             "answer_max_sources": settings.answer.answer_max_sources,
             "evidence_k": settings.answer.evidence_k,
             "evidence_skip_summary": settings.answer.evidence_skip_summary,
-            "evidence_relevance_score_cutoff":
-                settings.answer.evidence_relevance_score_cutoff,
+            "evidence_relevance_score_cutoff": settings.answer.evidence_relevance_score_cutoff,
         },
         "llm": settings.llm,
         "summary_llm": settings.summary_llm,

@@ -35,6 +35,7 @@ from app.services.rag_fusion import (
 
 log = logging.getLogger("boasi.services.rag")
 
+
 # Сколько кандидатов берём у каждой коллекции ДО rerank. Берём с запасом:
 # rerank работает по приоритету, а не по score, поэтому кандидатов нужно
 # больше, чем останется в выдаче. Лишние кандидаты бесплатны — они уже в
@@ -50,8 +51,7 @@ def _evidence_k(k: int) -> int:
 class EvidenceRetriever:
     """Сбор и слияние кандидатов из разрешённых режимом коллекций."""
 
-    def __init__(self, registry: ServiceRegistry | None = None,
-                 app: Any | None = None) -> None:
+    def __init__(self, registry: ServiceRegistry | None = None, app: Any | None = None) -> None:
         self.registry = registry or get_registry()
         self._app = app or get_settings()
 
@@ -72,8 +72,12 @@ class EvidenceRetriever:
         catalog = self._load_catalog(db, session_id)
         candidates = await self._evidence(query, session_id, mode, k, catalog)
         selected = merge_and_rerank(
-            candidates, mode=mode, k=k, query=query,
-            min_relevance=self._app.evidence_min_relevance_score)
+            candidates,
+            mode=mode,
+            k=k,
+            query=query,
+            min_relevance=self._app.evidence_min_relevance_score,
+        )
         sources = [source_dict(c, i + 1) for i, c in enumerate(selected)]
         stats = {"candidates": len(candidates), "selected": len(selected)}
         return sources, stats
@@ -101,23 +105,20 @@ class EvidenceRetriever:
         ответ по эмбеддингам, чем «Вопрос обрабатывается…» без конца.
         """
         if self._app.evidence_skip_summary:
-            return await self._evidence_once(
-                query, session_id, mode, k, catalog, skip_summary=None)
+            return await self._evidence_once(query, session_id, mode, k, catalog, skip_summary=None)
         timeout = float(self._app.evidence_summary_timeout_seconds or 0)
         try:
             candidates = await asyncio.wait_for(
-                self._evidence_once(
-                    query, session_id, mode, k, catalog, skip_summary=None),
-                timeout=timeout if timeout > 0 else None)
+                self._evidence_once(query, session_id, mode, k, catalog, skip_summary=None),
+                timeout=timeout if timeout > 0 else None,
+            )
         except TimeoutError:
-            log.warning(
-                "fusion: сводки не уложились в %sс — поиск без них", timeout)
+            log.warning("fusion: сводки не уложились в %sс — поиск без них", timeout)
             candidates = []
         if candidates:
             return candidates
         log.warning("fusion: сводки не дали ни одного контекста — повтор без них")
-        return await self._evidence_once(
-            query, session_id, mode, k, catalog, skip_summary=True)
+        return await self._evidence_once(query, session_id, mode, k, catalog, skip_summary=True)
 
     async def _evidence_once(
         self,
@@ -141,11 +142,17 @@ class EvidenceRetriever:
             await self.registry.session_service(session_id).restore_state()
 
         if mode is not SearchMode.session_only:
-            tasks.append(self.registry.global_service().get_evidence(
-                query, k=take, skip_summary=skip_summary))
+            tasks.append(
+                self.registry.global_service().get_evidence(
+                    query, k=take, skip_summary=skip_summary
+                )
+            )
         if session_id and mode is not SearchMode.global_only:
-            tasks.append(self.registry.session_service(session_id).get_evidence(
-                query, k=take, skip_summary=skip_summary))
+            tasks.append(
+                self.registry.session_service(session_id).get_evidence(
+                    query, k=take, skip_summary=skip_summary
+                )
+            )
 
         if not tasks:
             return []
@@ -167,8 +174,9 @@ class EvidenceRetriever:
                 # приходит изнутри paperqa, и без стека видно только
                 # «expected string or bytes-like object, got 'list'» —
                 # почему модель вернула не строку, по этому не понять.
-                log.warning("fusion: aget_evidence(%s) не удался: %s",
-                            scope.value, result, exc_info=result)
+                log.warning(
+                    "fusion: aget_evidence(%s) не удался: %s", scope.value, result, exc_info=result
+                )
                 continue
             contexts = result[1].contexts
             await self._restore_relevance(service, query, contexts)
@@ -177,16 +185,18 @@ class EvidenceRetriever:
             # (project.style_guide_document_id) и не должны попадать в
             # полнотекстовый поиск / источники генерации.
             scope_candidates = [
-                c for c in scope_candidates
-                if c.meta.category != DocumentCategory.style_guide.value
+                c for c in scope_candidates if c.meta.category != DocumentCategory.style_guide.value
             ]
             candidates.extend(scope_candidates)
             log.info(
                 "fusion: retrieval[%s] вернул %d кандидатов (%s)",
                 scope.value,
                 len(contexts),
-                [c.docname or (c.context.text.doc.dockey or "")[:12]
-                 for c in scope_candidates if c.scope is scope][:10],
+                [
+                    c.docname or (c.context.text.doc.dockey or "")[:12]
+                    for c in scope_candidates
+                    if c.scope is scope
+                ][:10],
             )
         return candidates
 
@@ -232,25 +242,30 @@ class EvidenceRetriever:
         from app.services.rag_fusion import DocumentCatalog
 
         scope = (
-            __import__('sqlalchemy').select(Document).where(
+            __import__("sqlalchemy")
+            .select(Document)
+            .where(
                 Document.session_id.is_(None),
                 Document.status != DocumentStatus.error,
             )
             if session_id is None
-            else __import__('sqlalchemy').select(Document).where(
-                (Document.session_id == session_id)
-                | Document.session_id.is_(None),
+            else __import__("sqlalchemy")
+            .select(Document)
+            .where(
+                (Document.session_id == session_id) | Document.session_id.is_(None),
                 Document.status != DocumentStatus.error,
             )
         )
         rows = list(db.scalars(scope))
 
         projects_by_document: dict[str, set[str]] = {}
-        for link in db.scalars(__import__('sqlalchemy').select(DocumentLink).where(
-                DocumentLink.session_id == session_id)):
+        for link in db.scalars(
+            __import__("sqlalchemy")
+            .select(DocumentLink)
+            .where(DocumentLink.session_id == session_id)
+        ):
             if link.project_id:
-                projects_by_document.setdefault(link.document_id, set()).add(
-                    link.project_id)
+                projects_by_document.setdefault(link.document_id, set()).add(link.project_id)
 
         return DocumentCatalog.from_rows(rows, projects_by_document)
 

@@ -60,8 +60,10 @@ def test_grounding_uses_source_text_not_summary() -> None:
 
 def test_factual_answer_passes_with_source_text() -> None:
     """Правдивый ответ по тому же документу проходит без замечаний."""
-    answer = ("**Метод GF/F** — фильтрация и сушка при 60 °C с взвешиванием [1], "
-              "плюс пересчёт по хлорофиллу-а с коэффициентом 0,52 [1].")
+    answer = (
+        "**Метод GF/F** — фильтрация и сушка при 60 °C с взвешиванием [1], "
+        "плюс пересчёт по хлорофиллу-а с коэффициентом 0,52 [1]."
+    )
 
     report = check_grounding(answer, [SOURCE_TEXT])
 
@@ -69,12 +71,15 @@ def test_factual_answer_passes_with_source_text() -> None:
     assert report.ungrounded == []
 
 
-@pytest.mark.parametrize("contexts,expected", [
-    # Нет источников — проверять нечего, ложных срабатываний быть не должно.
-    ([], True),
-    # Есть источник — «105» ловится.
-    ([SOURCE_TEXT], False),
-])
+@pytest.mark.parametrize(
+    "contexts,expected",
+    [
+        # Нет источников — проверять нечего, ложных срабатываний быть не должно.
+        ([], True),
+        # Есть источник — «105» ловится.
+        ([SOURCE_TEXT], False),
+    ],
+)
 def test_grounding_source_vs_summary(contexts, expected) -> None:
     """Контекст проверки — исходные тексты источников."""
     report = check_grounding(ANSWER, contexts)

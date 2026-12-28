@@ -8,8 +8,9 @@ import app.db.session as session_module
 
 
 async def _login(client, username: str, password: str) -> dict:
-    response = await client.post("/api/auth/login",
-                                 json={"username": username, "password": password})
+    response = await client.post(
+        "/api/auth/login", json={"username": username, "password": password}
+    )
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -32,22 +33,25 @@ async def test_login_and_me(client, admin_user) -> None:
     assert data["tokens"]["token_type"] == "bearer"
     assert data["tokens"]["expires_in"] > 0
 
-    me = await client.get("/api/auth/me",
-                          headers={"Authorization": f"Bearer {data['tokens']['access_token']}"})
+    me = await client.get(
+        "/api/auth/me", headers={"Authorization": f"Bearer {data['tokens']['access_token']}"}
+    )
     assert me.status_code == 200
     assert me.json()["username"] == "admin"
 
 
 async def test_login_wrong_password(client, admin_user) -> None:
-    response = await client.post("/api/auth/login",
-                                 json={"username": "admin", "password": "wrong-pass-123"})
+    response = await client.post(
+        "/api/auth/login", json={"username": "admin", "password": "wrong-pass-123"}
+    )
     assert response.status_code == 403
     assert response.json()["detail"] == "Неверный логин или пароль"
 
 
 async def test_login_unknown_user(client, admin_user) -> None:
-    response = await client.post("/api/auth/login",
-                                 json={"username": "ghost", "password": "whatever-123"})
+    response = await client.post(
+        "/api/auth/login", json={"username": "ghost", "password": "whatever-123"}
+    )
     assert response.status_code == 403
 
 
@@ -68,8 +72,9 @@ async def test_inactive_user_cannot_login(client, admin_user) -> None:
         user.is_active = False
         db.commit()
 
-    response = await client.post("/api/auth/login",
-                                 json={"username": "admin", "password": "admin-pass-123"})
+    response = await client.post(
+        "/api/auth/login", json={"username": "admin", "password": "admin-pass-123"}
+    )
     assert response.status_code == 403
 
 
@@ -90,10 +95,12 @@ async def test_logout_revokes_token(client, admin_user) -> None:
     data = await _login(client, "admin", "admin-pass-123")
     refresh = data["tokens"]["refresh_token"]
 
-    assert (await client.post("/api/auth/logout",
-                              json={"refresh_token": refresh})).status_code == 204
-    assert (await client.post("/api/auth/refresh",
-                              json={"refresh_token": refresh})).status_code == 404
+    assert (
+        await client.post("/api/auth/logout", json={"refresh_token": refresh})
+    ).status_code == 204
+    assert (
+        await client.post("/api/auth/refresh", json={"refresh_token": refresh})
+    ).status_code == 404
 
 
 async def test_refresh_token_not_stored_in_plaintext(client, admin_user) -> None:
@@ -130,8 +137,7 @@ async def test_failed_login_writes_failed_audit(client, admin_user) -> None:
 
     from app.db.models import AuditLog
 
-    await client.post("/api/auth/login",
-                      json={"username": "admin", "password": "wrong-pass-123"})
+    await client.post("/api/auth/login", json={"username": "admin", "password": "wrong-pass-123"})
     with session_module.get_session_factory()() as db:
         entries = list(db.scalars(select(AuditLog).where(AuditLog.ok.is_(False))))
     assert entries and entries[0].action == "auth.login"
@@ -141,6 +147,7 @@ async def test_locks_endpoint(client) -> None:
     response = await client.get("/api/health/locks")
     assert response.status_code == 200
     assert "global_index" in response.json()
+
 
 async def test_admin_audit_endpoint_works(client, admin_user) -> None:
     """Вкладка «Аудит»: сортировка и разбор даты обращаются к реальным колонкам.
@@ -164,8 +171,7 @@ async def test_admin_audit_filters_by_action(client, admin_user) -> None:
     data = await _login(client, "admin", "admin-pass-123")
     headers = {"Authorization": f"Bearer {data['tokens']['access_token']}"}
 
-    response = await client.get("/api/admin/audit?action=auth.login&limit=10",
-                                headers=headers)
+    response = await client.get("/api/admin/audit?action=auth.login&limit=10", headers=headers)
 
     assert response.status_code == 200, response.text
     assert all(e["action"] == "auth.login" for e in response.json())
@@ -182,8 +188,7 @@ async def test_admin_audit_filter_by_date(client, admin_user) -> None:
     future = (utcnow() + timedelta(days=1)).isoformat()
 
     # параметром, а не строкой URL: «+» в ISO-дате иначе станет пробелом
-    response = await client.get("/api/admin/audit", headers=headers,
-                                params={"since": future})
+    response = await client.get("/api/admin/audit", headers=headers, params={"since": future})
 
     assert response.status_code == 200, response.text
     assert response.json() == []
@@ -210,8 +215,7 @@ async def test_our_own_detail_is_not_translated(client, researcher_user) -> None
     from tests.conftest import login_headers
 
     headers = await login_headers(client, "ivanov", "researcher-pass-123")
-    response = await client.get("/api/sessions/нет-такой/documents",
-                                headers=headers)
+    response = await client.get("/api/sessions/нет-такой/documents", headers=headers)
 
     assert response.status_code == 404
     assert response.json()["detail"] != "Не найдено"

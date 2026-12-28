@@ -134,8 +134,7 @@ def require_role(*roles: Role, user_dep: Any = get_current_user) -> Any:
 require_admin = require_role(Role.admin)
 require_researcher = require_role(Role.researcher, Role.admin)
 # Тот же ролевой барьер, но для SSE: авторизация query-токеном.
-require_researcher_sse = require_role(Role.researcher, Role.admin,
-                                      user_dep=get_current_user_sse)
+require_researcher_sse = require_role(Role.researcher, Role.admin, user_dep=get_current_user_sse)
 
 
 def verify_secret(provided: str, expected: str) -> bool:

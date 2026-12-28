@@ -24,8 +24,9 @@ async def admin(client, admin_user):
 
 @pytest.fixture
 async def session_id(client, researcher):
-    response = await client.post("/api/sessions", json={"title": "Биомасса Баренцева моря"},
-                                 headers=researcher)
+    response = await client.post(
+        "/api/sessions", json={"title": "Биомасса Баренцева моря"}, headers=researcher
+    )
     assert response.status_code == 201, response.text
     return response.json()["id"]
 
@@ -40,7 +41,8 @@ def paper(stub_registry):
         "# Биомасса водорослей\n\n"
         "Биомасса измеряется методом GF/F — отношением сухого вещества к сырому.\n"
         "Хлорофилл-а определяют экстракционным методом в ацетоне.\n",
-        encoding="utf-8")
+        encoding="utf-8",
+    )
     return path
 
 
@@ -61,8 +63,9 @@ async def test_session_limit_returns_409(client, researcher, monkeypatch) -> Non
 
     monkeypatch.setattr(get_settings(), "max_sessions_per_user", 2, raising=False)
     for i in range(2):
-        assert (await client.post("/api/sessions", json={"title": f"S{i}"},
-                                  headers=researcher)).status_code == 201
+        assert (
+            await client.post("/api/sessions", json={"title": f"S{i}"}, headers=researcher)
+        ).status_code == 201
 
     response = await client.post("/api/sessions", json={"title": "Лишняя"}, headers=researcher)
 
@@ -79,9 +82,13 @@ async def test_list_sessions_isolated_between_users(client, researcher, db_engin
     from app.db.repositories.users import create_research_session, create_user
 
     with sessionmaker(bind=db_engine, expire_on_commit=False)() as db:
-        petrov = create_user(db, username="petrov", password="petrov-pass-123",
-                             role=Role.researcher,
-                             hashed_password=hash_password("petrov-pass-123"))
+        petrov = create_user(
+            db,
+            username="petrov",
+            password="petrov-pass-123",
+            role=Role.researcher,
+            hashed_password=hash_password("petrov-pass-123"),
+        )
         create_research_session(db, petrov, "Чужая сессия")
         db.commit()
     petrov_headers = await login_headers(client, "petrov", "petrov-pass-123")
@@ -106,9 +113,9 @@ async def test_session_list_carries_owner(client, admin, researcher, session_id)
     assert body["user_id"]
 
 
-async def test_session_list_carries_owner_full_name(client, admin, researcher,
-                                                    session_id, researcher_user,
-                                                    db) -> None:
+async def test_session_list_carries_owner_full_name(
+    client, admin, researcher, session_id, researcher_user, db
+) -> None:
     researcher_user.full_name = "Иванов Иван"
     db.commit()  # иначе клиент открывает другую сессию и не увидит ФИО
 
@@ -132,19 +139,26 @@ async def test_cannot_read_foreign_session(client, researcher, db_engine) -> Non
     from app.db.models import Role
     from app.db.repositories.users import create_user
 
-    session_id = (await client.post("/api/sessions", json={"title": "Личное"},
-                                    headers=researcher)).json()["id"]
+    session_id = (
+        await client.post("/api/sessions", json={"title": "Личное"}, headers=researcher)
+    ).json()["id"]
     with sessionmaker(bind=db_engine, expire_on_commit=False)() as db:
-        create_user(db, username="petrov", password="petrov-pass-123",
-                    role=Role.researcher,
-                    hashed_password=hash_password("petrov-pass-123"))
+        create_user(
+            db,
+            username="petrov",
+            password="petrov-pass-123",
+            role=Role.researcher,
+            hashed_password=hash_password("petrov-pass-123"),
+        )
         db.commit()
     petrov_headers = await login_headers(client, "petrov", "petrov-pass-123")
 
-    for method, url in (("GET", f"/api/sessions/{session_id}"),
-                        ("GET", f"/api/sessions/{session_id}/documents"),
-                        ("POST", f"/api/sessions/{session_id}/resume"),
-                        ("DELETE", f"/api/sessions/{session_id}")):
+    for method, url in (
+        ("GET", f"/api/sessions/{session_id}"),
+        ("GET", f"/api/sessions/{session_id}/documents"),
+        ("POST", f"/api/sessions/{session_id}/resume"),
+        ("DELETE", f"/api/sessions/{session_id}"),
+    ):
         response = await client.request(method, url, headers=petrov_headers)
         assert response.status_code == 404, f"{method} {url} -> {response.status_code}"
 
@@ -165,7 +179,8 @@ async def test_patch_session_updates_note(client, researcher, session_id) -> Non
     response = await client.patch(
         f"/api/sessions/{session_id}",
         json={"title": "Новое имя", "resume_note": "найти Smith 2023"},
-        headers=researcher)
+        headers=researcher,
+    )
 
     body = response.json()
     assert body["title"] == "Новое имя"
@@ -173,8 +188,7 @@ async def test_patch_session_updates_note(client, researcher, session_id) -> Non
 
 
 async def test_state_autosave_and_dedup(client, researcher, session_id) -> None:
-    payload = {"snapshot": {"tab": "chat", "chat_scroll": 120},
-               "action_label": "Вкладка чата"}
+    payload = {"snapshot": {"tab": "chat", "chat_scroll": 120}, "action_label": "Вкладка чата"}
 
     first = await client.put(f"/api/sessions/{session_id}/state", json=payload, headers=researcher)
     assert first.status_code == 200
@@ -183,17 +197,22 @@ async def test_state_autosave_and_dedup(client, researcher, session_id) -> None:
     second = await client.put(f"/api/sessions/{session_id}/state", json=payload, headers=researcher)
     assert second.json()["state_snapshot"]["saved_at"] == saved_at  # без изменений
 
-    third = await client.put(f"/api/sessions/{session_id}/state",
-                             json={"snapshot": {"tab": "projects"}}, headers=researcher)
+    third = await client.put(
+        f"/api/sessions/{session_id}/state",
+        json={"snapshot": {"tab": "projects"}},
+        headers=researcher,
+    )
     snapshot = third.json()["state_snapshot"]
     assert snapshot["tab"] == "projects"
     assert "chat_scroll" not in snapshot  # снапшот заменяется целиком
 
 
 async def test_resume_returns_point_of_return(client, researcher, session_id) -> None:
-    await client.put(f"/api/sessions/{session_id}/state",
-                     json={"snapshot": {"tab": "documents"}, "resume_note": "продолжить разбор"},
-                     headers=researcher)
+    await client.put(
+        f"/api/sessions/{session_id}/state",
+        json={"snapshot": {"tab": "documents"}, "resume_note": "продолжить разбор"},
+        headers=researcher,
+    )
 
     response = await client.post(f"/api/sessions/{session_id}/resume", headers=researcher)
 
@@ -209,21 +228,24 @@ async def test_resume_returns_point_of_return(client, researcher, session_id) ->
 async def test_heartbeat_extends_ttl(client, researcher, session_id) -> None:
     from app.db.models import utcnow
 
-    before = (await client.get(f"/api/sessions/{session_id}",
-                               headers=researcher)).json()["expires_at"]
+    before = (await client.get(f"/api/sessions/{session_id}", headers=researcher)).json()[
+        "expires_at"
+    ]
 
     response = await client.post(f"/api/sessions/{session_id}/heartbeat", headers=researcher)
 
     assert response.status_code == 200
     assert response.json()["last_action_type"] == "session.heartbeat"
-    assert (await client.get(f"/api/sessions/{session_id}",
-                             headers=researcher)).json()["expires_at"] >= before
+    assert (await client.get(f"/api/sessions/{session_id}", headers=researcher)).json()[
+        "expires_at"
+    ] >= before
     assert utcnow() is not None
 
 
 async def test_pause_and_archive_flow(client, researcher, session_id) -> None:
-    paused = await client.post(f"/api/sessions/{session_id}/pause?note=до%20пятницы",
-                               headers=researcher)
+    paused = await client.post(
+        f"/api/sessions/{session_id}/pause?note=до%20пятницы", headers=researcher
+    )
     assert paused.json()["status"] == "paused"
     assert paused.json()["resume_note"] == "до пятницы"
 
@@ -234,29 +256,33 @@ async def test_pause_and_archive_flow(client, researcher, session_id) -> None:
     assert archived.json()["status"] == "archived"
 
     # архив — только чтение: реактивировать и менять нельзя
-    assert (await client.post(f"/api/sessions/{session_id}/resume",
-                              headers=researcher)).status_code == 409
-    assert (await client.patch(f"/api/sessions/{session_id}", json={"title": "X"},
-                               headers=researcher)).status_code == 409
+    assert (
+        await client.post(f"/api/sessions/{session_id}/resume", headers=researcher)
+    ).status_code == 409
+    assert (
+        await client.patch(f"/api/sessions/{session_id}", json={"title": "X"}, headers=researcher)
+    ).status_code == 409
     detail = await client.get(f"/api/sessions/{session_id}", headers=researcher)
     assert detail.json()["writable"] is False
     assert detail.json()["summary"]["read_only"] is True
 
 
 async def test_delete_session_removes_it(client, researcher, session_id) -> None:
-    assert (await client.delete(f"/api/sessions/{session_id}",
-                                headers=researcher)).status_code == 204
-    assert (await client.get(f"/api/sessions/{session_id}",
-                             headers=researcher)).status_code == 404
+    assert (
+        await client.delete(f"/api/sessions/{session_id}", headers=researcher)
+    ).status_code == 204
+    assert (await client.get(f"/api/sessions/{session_id}", headers=researcher)).status_code == 404
 
 
 # --------------------------------------------------------------------------- документы
-async def test_add_document_from_path_and_list(client, researcher, session_id,
-                                               stub_registry, paper) -> None:
+async def test_add_document_from_path_and_list(
+    client, researcher, session_id, stub_registry, paper
+) -> None:
     response = await client.post(
         f"/api/sessions/{session_id}/documents/path",
         json={"path": str(paper), "category": "project_data", "tags": [" биомасса ", "Баренцево"]},
-        headers=researcher)
+        headers=researcher,
+    )
 
     assert response.status_code == 200, response.text
     body = response.json()
@@ -269,8 +295,9 @@ async def test_add_document_from_path_and_list(client, researcher, session_id,
     assert [d["dockey"] for d in listed.json()] == [body["dockey"]]
 
 
-async def test_список_документов_отдаёт_число_чанков(client, researcher, session_id,
-                                                    stub_registry, paper) -> None:
+async def test_список_документов_отдаёт_число_чанков(
+    client, researcher, session_id, stub_registry, paper
+) -> None:
     """Список показывает настоящий счётчик чанков.
 
     Раньше эндпоинт отдавал ORM-объекты напрямую, а в DTO поле называется
@@ -281,7 +308,8 @@ async def test_список_документов_отдаёт_число_чан�
     added = await client.post(
         f"/api/sessions/{session_id}/documents/path",
         json={"path": str(paper), "category": "project_data"},
-        headers=researcher)
+        headers=researcher,
+    )
     assert added.status_code == 200, added.text
     assert added.json()["chunk_count"] >= 1
 
@@ -289,81 +317,108 @@ async def test_список_документов_отдаёт_число_чан�
     assert listed.json()[0]["chunk_count"] >= 1
 
 
-async def test_add_document_missing_path_404(client, researcher, session_id,
-                                             stub_registry) -> None:
+async def test_add_document_missing_path_404(client, researcher, session_id, stub_registry) -> None:
     """Разрешённый каталог, но файла нет -> 404 (а не 403)."""
     missing = stub_registry.app.documents_dir / "incoming" / "нет-такого.md"
-    response = await client.post(f"/api/sessions/{session_id}/documents/path",
-                                 json={"path": str(missing)}, headers=researcher)
+    response = await client.post(
+        f"/api/sessions/{session_id}/documents/path",
+        json={"path": str(missing)},
+        headers=researcher,
+    )
     assert response.status_code == 404
 
 
-async def test_add_document_outside_data_dir_403(client, researcher, session_id,
-                                                 stub_registry, tmp_path) -> None:
+async def test_add_document_outside_data_dir_403(
+    client, researcher, session_id, stub_registry, tmp_path
+) -> None:
     """Фаза 9: путь вне каталога данных отклоняется, даже если файл существует."""
     outside = tmp_path / "secret.md"
     outside.write_text("секрет", encoding="utf-8")
 
-    response = await client.post(f"/api/sessions/{session_id}/documents/path",
-                                 json={"path": str(outside)}, headers=researcher)
+    response = await client.post(
+        f"/api/sessions/{session_id}/documents/path",
+        json={"path": str(outside)},
+        headers=researcher,
+    )
 
     assert response.status_code == 403
     assert "вне разрешённых" in response.json()["detail"]
 
 
-async def test_add_document_unknown_category_422(client, researcher, session_id,
-                                                 stub_registry, paper) -> None:
-    response = await client.post(f"/api/sessions/{session_id}/documents/path",
-                                 json={"path": str(paper), "category": "выдумка"},
-                                 headers=researcher)
+async def test_add_document_unknown_category_422(
+    client, researcher, session_id, stub_registry, paper
+) -> None:
+    response = await client.post(
+        f"/api/sessions/{session_id}/documents/path",
+        json={"path": str(paper), "category": "выдумка"},
+        headers=researcher,
+    )
     assert response.status_code == 422
 
 
-async def test_document_count_limit_409(client, researcher, session_id, stub_registry,
-                                        paper, monkeypatch) -> None:
+async def test_document_count_limit_409(
+    client, researcher, session_id, stub_registry, paper, monkeypatch
+) -> None:
     from app.config import get_settings
 
     monkeypatch.setattr(get_settings(), "max_documents_per_session", 1, raising=False)
-    assert (await client.post(f"/api/sessions/{session_id}/documents/path",
-                              json={"path": str(paper)}, headers=researcher)).status_code == 200
+    assert (
+        await client.post(
+            f"/api/sessions/{session_id}/documents/path",
+            json={"path": str(paper)},
+            headers=researcher,
+        )
+    ).status_code == 200
 
-    response = await client.post(f"/api/sessions/{session_id}/documents/path",
-                                 json={"path": str(paper)}, headers=researcher)
+    response = await client.post(
+        f"/api/sessions/{session_id}/documents/path", json={"path": str(paper)}, headers=researcher
+    )
 
     assert response.status_code == 409
     assert response.json()["meta"]["resource"] == "documents"
 
 
-async def test_storage_limit_409(client, researcher, session_id, stub_registry,
-                                 paper, monkeypatch) -> None:
+async def test_storage_limit_409(
+    client, researcher, session_id, stub_registry, paper, monkeypatch
+) -> None:
     from app.config import get_settings
 
     monkeypatch.setattr(get_settings(), "max_session_storage_mb", 0, raising=False)
-    response = await client.post(f"/api/sessions/{session_id}/documents/path",
-                                 json={"path": str(paper)}, headers=researcher)
+    response = await client.post(
+        f"/api/sessions/{session_id}/documents/path", json={"path": str(paper)}, headers=researcher
+    )
     assert response.status_code == 409
     assert response.json()["meta"]["resource"] == "storage"
 
 
-async def test_archived_session_documents_are_read_only(client, researcher, session_id,
-                                                        stub_registry, paper) -> None:
+async def test_archived_session_documents_are_read_only(
+    client, researcher, session_id, stub_registry, paper
+) -> None:
     await client.post(f"/api/sessions/{session_id}/archive", headers=researcher)
-    response = await client.post(f"/api/sessions/{session_id}/documents/path",
-                                 json={"path": str(paper)}, headers=researcher)
+    response = await client.post(
+        f"/api/sessions/{session_id}/documents/path", json={"path": str(paper)}, headers=researcher
+    )
     assert response.status_code == 409
     assert "только чтение" in response.json()["detail"]
 
 
-async def test_patch_and_delete_document(client, researcher, session_id,
-                                         stub_registry, paper) -> None:
-    created = (await client.post(f"/api/sessions/{session_id}/documents/path",
-                                 json={"path": str(paper)}, headers=researcher)).json()
+async def test_patch_and_delete_document(
+    client, researcher, session_id, stub_registry, paper
+) -> None:
+    created = (
+        await client.post(
+            f"/api/sessions/{session_id}/documents/path",
+            json={"path": str(paper)},
+            headers=researcher,
+        )
+    ).json()
     document_id = created["id"]
 
-    patched = await client.patch(f"/api/sessions/{session_id}/documents/{document_id}",
-                                 json={"category": "project_draft", "title": "Черновик",
-                                       "tags": ["черновик"]},
-                                 headers=researcher)
+    patched = await client.patch(
+        f"/api/sessions/{session_id}/documents/{document_id}",
+        json={"category": "project_draft", "title": "Черновик", "tags": ["черновик"]},
+        headers=researcher,
+    )
     assert patched.json()["category"] == "project_draft"
     assert patched.json()["title"] == "Черновик"
 
@@ -371,18 +426,27 @@ async def test_patch_and_delete_document(client, researcher, session_id,
     detail = (await client.get(f"/api/sessions/{session_id}", headers=researcher)).json()
     assert detail["summary"]["documents_by_category"]["project_draft"] == 1
 
-    assert (await client.delete(f"/api/sessions/{session_id}/documents/{document_id}",
-                                headers=researcher)).status_code == 204
-    assert (await client.get(f"/api/sessions/{session_id}/documents",
-                             headers=researcher)).json() == []
+    assert (
+        await client.delete(
+            f"/api/sessions/{session_id}/documents/{document_id}", headers=researcher
+        )
+    ).status_code == 204
+    assert (
+        await client.get(f"/api/sessions/{session_id}/documents", headers=researcher)
+    ).json() == []
 
 
-async def test_delete_document_removes_it_from_index(client, researcher, session_id,
-                                                     stub_registry, paper) -> None:
-    created = (await client.post(f"/api/sessions/{session_id}/documents/path",
-                                 json={"path": str(paper)}, headers=researcher)).json()
-    await client.delete(f"/api/sessions/{session_id}/documents/{created['id']}",
-                        headers=researcher)
+async def test_delete_document_removes_it_from_index(
+    client, researcher, session_id, stub_registry, paper
+) -> None:
+    created = (
+        await client.post(
+            f"/api/sessions/{session_id}/documents/path",
+            json={"path": str(paper)},
+            headers=researcher,
+        )
+    ).json()
+    await client.delete(f"/api/sessions/{session_id}/documents/{created['id']}", headers=researcher)
 
     service = stub_registry.session_service(session_id)
     assert service.list_documents() == []
@@ -392,22 +456,23 @@ async def test_upload_rejects_global_knowledge_category(client, researcher, sess
     """D11: `global_knowledge` — категория только глобальной базы, не сессии."""
     response = await client.post(
         f"/api/sessions/{session_id}/documents/upload",
-        files=[("files", ("otchet.md", b"# Otchet\n\nHlorofill-a 1.85 mg/m3.\n",
-                          "text/markdown"))],
+        files=[("files", ("otchet.md", b"# Otchet\n\nHlorofill-a 1.85 mg/m3.\n", "text/markdown"))],
         data={"category": "global_knowledge"},
-        headers=researcher)
+        headers=researcher,
+    )
     assert response.status_code == 422
     assert "global_knowledge" in response.json()["detail"]
 
 
-async def test_delete_document_removes_temp_file(client, researcher, session_id,
-                                                stub_registry) -> None:
+async def test_delete_document_removes_temp_file(
+    client, researcher, session_id, stub_registry
+) -> None:
     """D12: удаление документа из сессии чистит временный файл загрузки."""
     response = await client.post(
         f"/api/sessions/{session_id}/documents/upload",
-        files=[("files", ("otchet.md", b"# Otchet\n\nHlorofill-a 1.85 mg/m3.\n",
-                          "text/markdown"))],
-        headers=researcher)
+        files=[("files", ("otchet.md", b"# Otchet\n\nHlorofill-a 1.85 mg/m3.\n", "text/markdown"))],
+        headers=researcher,
+    )
     assert response.status_code == 200, response.text
 
     stored = list((stub_registry.app.sessions_dir / session_id / "uploads").glob("*"))
@@ -415,8 +480,11 @@ async def test_delete_document_removes_temp_file(client, researcher, session_id,
 
     listed = await client.get(f"/api/sessions/{session_id}/documents", headers=researcher)
     document_id = listed.json()[0]["id"]
-    assert (await client.delete(f"/api/sessions/{session_id}/documents/{document_id}",
-                                headers=researcher)).status_code == 204
+    assert (
+        await client.delete(
+            f"/api/sessions/{session_id}/documents/{document_id}", headers=researcher
+        )
+    ).status_code == 204
 
     assert list((stub_registry.app.sessions_dir / session_id / "uploads").glob("*")) == []
 
@@ -424,10 +492,12 @@ async def test_delete_document_removes_temp_file(client, researcher, session_id,
 async def test_upload_document(client, researcher, session_id, stub_registry) -> None:
     response = await client.post(
         f"/api/sessions/{session_id}/documents/upload",
-        files=[("files", ("upload.md", b"# Zaglavlenie\n\nHlorofill-a 1.85 mg/m3.\n",
-                          "text/markdown"))],
+        files=[
+            ("files", ("upload.md", b"# Zaglavlenie\n\nHlorofill-a 1.85 mg/m3.\n", "text/markdown"))
+        ],
         data={"category": "temp_literature", "tags": "загрузка"},
-        headers=researcher)
+        headers=researcher,
+    )
 
     body = response.json()
     assert response.status_code == 200, response.text
@@ -436,20 +506,22 @@ async def test_upload_document(client, researcher, session_id, stub_registry) ->
     assert body["added"][0]["tags"] == ["загрузка"]
 
 
-async def test_upload_goes_to_session_directory(client, researcher, session_id,
-                                                stub_registry, tmp_path) -> None:
+async def test_upload_goes_to_session_directory(
+    client, researcher, session_id, stub_registry, tmp_path
+) -> None:
     await client.post(
         f"/api/sessions/{session_id}/documents/upload",
-        files=[("files", ("a.md", b"# Zaglavlenie\n\nHlorofill-a 1.85 mg/m3.\n",
-                          "text/markdown"))],
-        headers=researcher)
+        files=[("files", ("a.md", b"# Zaglavlenie\n\nHlorofill-a 1.85 mg/m3.\n", "text/markdown"))],
+        headers=researcher,
+    )
 
     stored = list((stub_registry.app.sessions_dir / session_id / "uploads").glob("*"))
     assert stored, "файл должен лежать в каталоге своей сессии"
 
 
 async def test_upload_async_returns_task_and_indexes_in_background(
-        client, researcher, session_id, stub_registry) -> None:
+    client, researcher, session_id, stub_registry
+) -> None:
     """Фоновая загрузка: ответ с task_id, индексация идёт в задаче.
 
     Требование ТЗ (приёмка Фазы 10): «индексация запускается асинхронно,
@@ -459,10 +531,10 @@ async def test_upload_async_returns_task_and_indexes_in_background(
 
     response = await client.post(
         f"/api/sessions/{session_id}/documents/upload-async",
-        files=[("files", ("a.md", b"# A\n\nHlorofill-a 1.85 mg/m3 v more.\n",
-                          "text/markdown"))],
+        files=[("files", ("a.md", b"# A\n\nHlorofill-a 1.85 mg/m3 v more.\n", "text/markdown"))],
         data={"category": "temp_literature"},
-        headers=researcher)
+        headers=researcher,
+    )
 
     assert response.status_code == 200, response.text
     body = response.json()
@@ -480,16 +552,17 @@ async def test_upload_async_returns_task_and_indexes_in_background(
     assert [d["title"] for d in listed.json()] == ["a"]
 
 
-async def test_upload_async_reports_failures_per_file(client, researcher,
-                                                       session_id,
-                                                       stub_registry) -> None:
+async def test_upload_async_reports_failures_per_file(
+    client, researcher, session_id, stub_registry
+) -> None:
     """Плохой файл не роняет пачку: его причина попадает в результат задачи."""
     from app.services.tasks import tasks
 
     response = await client.post(
         f"/api/sessions/{session_id}/documents/upload-async",
         files=[("files", ("bad.unknownext", b"\x00\x01", "application/octet-stream"))],
-        headers=researcher)
+        headers=researcher,
+    )
 
     # Неподдерживаемое расширение отсекается на сохранении — ответ с ошибкой.
     assert response.status_code in (200, 422)
@@ -511,28 +584,30 @@ async def _wait_task(tasks, task_id: str, wait_seconds: float = 30.0):
     raise AssertionError(f"задача {task_id} не завершилась за {wait_seconds}с")
 
 
-async def test_add_document_by_path_can_force_reindex(client, researcher,
-                                                      session_id, stub_registry,
-                                                      paper) -> None:
+async def test_add_document_by_path_can_force_reindex(
+    client, researcher, session_id, stub_registry, paper
+) -> None:
     """Повторное добавление того же файла — с переиндексацией.
 
     Без `force_reindex` сервер отвечает 409 (дедуп по содержимому); с ним
     документ переиндексируется — это нужно после смены настроек индексации.
     """
     first = await client.post(
-        f"/api/sessions/{session_id}/documents/path",
-        json={"path": str(paper)}, headers=researcher)
+        f"/api/sessions/{session_id}/documents/path", json={"path": str(paper)}, headers=researcher
+    )
     assert first.status_code == 200, first.text
 
     duplicate = await client.post(
-        f"/api/sessions/{session_id}/documents/path",
-        json={"path": str(paper)}, headers=researcher)
+        f"/api/sessions/{session_id}/documents/path", json={"path": str(paper)}, headers=researcher
+    )
     assert duplicate.status_code == 409
     assert "force_reindex" in duplicate.json()["detail"]
 
     forced = await client.post(
         f"/api/sessions/{session_id}/documents/path",
-        json={"path": str(paper), "force_reindex": True}, headers=researcher)
+        json={"path": str(paper), "force_reindex": True},
+        headers=researcher,
+    )
     assert forced.status_code == 200, forced.text
     assert forced.json()["dockey"] == first.json()["dockey"]
 
@@ -541,9 +616,9 @@ async def test_add_document_by_path_can_force_reindex(client, researcher,
     assert [d["dockey"] for d in listed.json()] == [first.json()["dockey"]]
 
 
-async def test_upload_with_replace_swaps_older_version(client, researcher,
-                                                        session_id,
-                                                        stub_registry) -> None:
+async def test_upload_with_replace_swaps_older_version(
+    client, researcher, session_id, stub_registry
+) -> None:
     """Файл с тем же именем заменяет прежнюю версию, а не ложится рядом.
 
     Дедуп PaperQA идёт по содержимому: изменённый файл получил бы новый
@@ -551,9 +626,9 @@ async def test_upload_with_replace_swaps_older_version(client, researcher,
     """
     first = await client.post(
         f"/api/sessions/{session_id}/documents/upload-async",
-        files=[("files", ("otchet.md", b"# Otchet\n\nHlorofill-a 1.85 mg/m3.\n",
-                          "text/markdown"))],
-        headers=researcher)
+        files=[("files", ("otchet.md", b"# Otchet\n\nHlorofill-a 1.85 mg/m3.\n", "text/markdown"))],
+        headers=researcher,
+    )
     assert first.status_code == 200, first.text
     task = await _wait_task(tasks_registry(), first.json()["task_id"])
     assert task.result["added"]
@@ -561,10 +636,15 @@ async def test_upload_with_replace_swaps_older_version(client, researcher,
     # Тот же файл, но с другим содержимым, и с replace.
     second = await client.post(
         f"/api/sessions/{session_id}/documents/upload-async",
-        files=[("files", ("otchet.md", b"# Otchet\n\nHlorofill-a 2.10 mg/m3 v more.\n",
-                          "text/markdown"))],
+        files=[
+            (
+                "files",
+                ("otchet.md", b"# Otchet\n\nHlorofill-a 2.10 mg/m3 v more.\n", "text/markdown"),
+            )
+        ],
         data={"replace": "true"},
-        headers=researcher)
+        headers=researcher,
+    )
     assert second.status_code == 200, second.text
     task = await _wait_task(tasks_registry(), second.json()["task_id"])
     assert task.result["added"], task.result
@@ -582,14 +662,20 @@ def tasks_registry():
     return tasks
 
 
-async def test_document_links_crud(client, researcher, session_id, stub_registry,
-                                   paper, db_engine) -> None:
+async def test_document_links_crud(
+    client, researcher, session_id, stub_registry, paper, db_engine
+) -> None:
     from sqlalchemy.orm import sessionmaker
 
     from app.db.models import Project
 
-    created = (await client.post(f"/api/sessions/{session_id}/documents/path",
-                                 json={"path": str(paper)}, headers=researcher)).json()
+    created = (
+        await client.post(
+            f"/api/sessions/{session_id}/documents/path",
+            json={"path": str(paper)},
+            headers=researcher,
+        )
+    ).json()
     with sessionmaker(bind=db_engine, expire_on_commit=False)() as db:
         project = Project(session_id=session_id, title="Статья")
         db.add(project)
@@ -598,9 +684,14 @@ async def test_document_links_crud(client, researcher, session_id, stub_registry
 
     link = await client.post(
         f"/api/sessions/{session_id}/documents/{created['id']}/links",
-        json={"project_id": project_id, "role": "reference", "relation": "supports",
-              "note": "данные согласуются"},
-        headers=researcher)
+        json={
+            "project_id": project_id,
+            "role": "reference",
+            "relation": "supports",
+            "note": "данные согласуются",
+        },
+        headers=researcher,
+    )
 
     assert link.status_code == 201, link.text
     body = link.json()
@@ -613,19 +704,24 @@ async def test_document_links_crud(client, researcher, session_id, stub_registry
     detail = (await client.get(f"/api/sessions/{session_id}", headers=researcher)).json()
     assert detail["summary"]["links"] == 1
 
-    assert (await client.delete(
-        f"/api/sessions/{session_id}/documents/links/{body['id']}",
-        headers=researcher)).status_code == 204
-    assert (await client.get(f"/api/sessions/{session_id}/documents/links",
-                             headers=researcher)).json() == []
+    assert (
+        await client.delete(
+            f"/api/sessions/{session_id}/documents/links/{body['id']}", headers=researcher
+        )
+    ).status_code == 204
+    assert (
+        await client.get(f"/api/sessions/{session_id}/documents/links", headers=researcher)
+    ).json() == []
 
 
 async def test_restore_index_endpoint(client, researcher, session_id, stub_registry, paper) -> None:
-    await client.post(f"/api/sessions/{session_id}/documents/path",
-                      json={"path": str(paper)}, headers=researcher)
+    await client.post(
+        f"/api/sessions/{session_id}/documents/path", json={"path": str(paper)}, headers=researcher
+    )
 
-    response = await client.post(f"/api/sessions/{session_id}/documents/restore",
-                                 headers=researcher)
+    response = await client.post(
+        f"/api/sessions/{session_id}/documents/restore", headers=researcher
+    )
 
     assert response.status_code == 200
     assert response.json()["restored"] == 1
@@ -693,24 +789,23 @@ async def test_username_too_short_rejected(client, admin, researcher) -> None:
 async def test_new_username_works_in_login(client, admin, researcher) -> None:
     users = (await client.get("/api/admin/users", headers=admin)).json()
     target = next(u for u in users if u["username"] == "ivanov")
-    await client.patch(f"/api/admin/users/{target['id']}",
-                       json={"username": "ivanov.i"}, headers=admin)
+    await client.patch(
+        f"/api/admin/users/{target['id']}", json={"username": "ivanov.i"}, headers=admin
+    )
 
-    ok = await client.post("/api/auth/login",
-                           json={"username": "ivanov.i",
-                                 "password": "researcher-pass-123"})
-    old = await client.post("/api/auth/login",
-                            json={"username": "ivanov",
-                                  "password": "researcher-pass-123"})
+    ok = await client.post(
+        "/api/auth/login", json={"username": "ivanov.i", "password": "researcher-pass-123"}
+    )
+    old = await client.post(
+        "/api/auth/login", json={"username": "ivanov", "password": "researcher-pass-123"}
+    )
     assert ok.status_code == 200, ok.text
     assert old.status_code == 403  # старый логин больше не существует
 
 
 async def test_researcher_cannot_open_admin_routes(client, researcher) -> None:
-    assert (await client.get("/api/admin/documents",
-                             headers=researcher)).status_code == 403
-    assert (await client.get("/api/admin/users",
-                             headers=researcher)).status_code == 403
+    assert (await client.get("/api/admin/documents", headers=researcher)).status_code == 403
+    assert (await client.get("/api/admin/users", headers=researcher)).status_code == 403
 
 
 async def test_global_documents_are_admin_only(client, admin, researcher) -> None:
@@ -719,7 +814,8 @@ async def test_global_documents_are_admin_only(client, admin, researcher) -> Non
 
 
 async def test_bulk_async_indexes_in_background_and_registers_documents(
-        client, admin, stub_registry) -> None:
+    client, admin, stub_registry
+) -> None:
     """Фоновая индексация пачки: task_id сразу, документы в глобальной базе.
 
     Фоновая задача работает в своей сессии БД: сессия запроса к моменту её
@@ -730,11 +826,11 @@ async def test_bulk_async_indexes_in_background_and_registers_documents(
     directory = stub_registry.app.documents_dir / "incoming"
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "paper.md"
-    path.write_text("# Статья\n\nХлорофилл-а 1.85 мг/м3 в Баренцевом море.\n",
-                    encoding="utf-8")
+    path.write_text("# Статья\n\nХлорофилл-а 1.85 мг/м3 в Баренцевом море.\n", encoding="utf-8")
 
-    response = await client.post("/api/admin/documents/bulk-async",
-                                 json={"paths": [str(path)]}, headers=admin)
+    response = await client.post(
+        "/api/admin/documents/bulk-async", json={"paths": [str(path)]}, headers=admin
+    )
     assert response.status_code == 200, response.text
     task_id = response.json()["task_id"]
 
@@ -746,9 +842,9 @@ async def test_bulk_async_indexes_in_background_and_registers_documents(
     assert [d["filename"] for d in listed.json()] == ["paper.md"]
 
 
-async def test_bulk_async_rejects_paths_outside_allowed_dirs(client, admin,
-                                                              stub_registry,
-                                                              tmp_path) -> None:
+async def test_bulk_async_rejects_paths_outside_allowed_dirs(
+    client, admin, stub_registry, tmp_path
+) -> None:
     """Путь проверяется как в `bulk_add`: мимо каталога данных — нельзя.
 
     Без проверки админ проиндексировал бы любой файл на диске, обойдя
@@ -757,8 +853,9 @@ async def test_bulk_async_rejects_paths_outside_allowed_dirs(client, admin,
     outside = tmp_path / "секрет.md"
     outside.write_text("# Секрет\n\nВнутренний документ компании.\n", encoding="utf-8")
 
-    response = await client.post("/api/admin/documents/bulk-async",
-                                 json={"paths": [str(outside)]}, headers=admin)
+    response = await client.post(
+        "/api/admin/documents/bulk-async", json={"paths": [str(outside)]}, headers=admin
+    )
 
     assert response.status_code in (403, 404)
     assert response.json().get("error") in ("forbidden", "not_found")

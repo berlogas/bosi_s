@@ -82,12 +82,19 @@ def save_exchange(
     `checks` — отчёты проверок ответа (цитаты, обоснованность): они
     переживают перезагрузку страницы и показываются из истории.
     """
-    ask = Message(user_id=user.id, session_id=session_id, role="user",
-                  content=question, mode=mode)
-    reply = Message(user_id=user.id, session_id=session_id, role="assistant",
-                    content=answer, sources=sources or [], checks=checks or {},
-                    mode=mode, cost=cost,
-                    duration_seconds=duration_seconds, token_counts=token_counts or {})
+    ask = Message(user_id=user.id, session_id=session_id, role="user", content=question, mode=mode)
+    reply = Message(
+        user_id=user.id,
+        session_id=session_id,
+        role="assistant",
+        content=answer,
+        sources=sources or [],
+        checks=checks or {},
+        mode=mode,
+        cost=cost,
+        duration_seconds=duration_seconds,
+        token_counts=token_counts or {},
+    )
     db.add_all([ask, reply])
     db.commit()
     db.refresh(ask)
@@ -102,46 +109,64 @@ def list_messages(
     limit: int = 200,
     offset: int = 0,
 ) -> list[Message]:
-    return list(db.scalars(
-        select(Message)
-        .where(Message.session_id == session_id)
-        .order_by(*_oldest_first())
-        .offset(offset)
-        .limit(limit)
-    ))
+    return list(
+        db.scalars(
+            select(Message)
+            .where(Message.session_id == session_id)
+            .order_by(*_oldest_first())
+            .offset(offset)
+            .limit(limit)
+        )
+    )
 
 
 def list_quick_messages(db: Session, user_id: str, *, limit: int = 50) -> list[Message]:
     """История быстрых запросов пользователя (session_id IS NULL)."""
-    return list(db.scalars(
-        select(Message)
-        .where(Message.user_id == user_id, Message.session_id.is_(None))
-        .order_by(*_newest_first())
-        .limit(limit)
-    ))
+    return list(
+        db.scalars(
+            select(Message)
+            .where(Message.user_id == user_id, Message.session_id.is_(None))
+            .order_by(*_newest_first())
+            .limit(limit)
+        )
+    )
 
 
 def count_messages(db: Session, session_id: str) -> int:
-    return int(db.scalar(
-        select(func.count()).select_from(Message)
-        .where(Message.session_id == session_id))) or 0
+    return (
+        int(
+            db.scalar(
+                select(func.count()).select_from(Message).where(Message.session_id == session_id)
+            )
+        )
+        or 0
+    )
 
 
 def trim_quick_history(db: Session, user_id: str) -> int:
     """Оставить последние `max_quick_history` записей быстрых запросов."""
     limit = get_settings().max_quick_history
-    total = int(db.scalar(
-        select(func.count()).select_from(Message)
-        .where(Message.user_id == user_id, Message.session_id.is_(None)))) or 0
+    total = (
+        int(
+            db.scalar(
+                select(func.count())
+                .select_from(Message)
+                .where(Message.user_id == user_id, Message.session_id.is_(None))
+            )
+        )
+        or 0
+    )
     if total <= limit:
         return 0
 
-    keep_ids = list(db.scalars(
-        select(Message.id)
-        .where(Message.user_id == user_id, Message.session_id.is_(None))
-        .order_by(*_newest_first())
-        .offset(limit)
-    ))
+    keep_ids = list(
+        db.scalars(
+            select(Message.id)
+            .where(Message.user_id == user_id, Message.session_id.is_(None))
+            .order_by(*_newest_first())
+            .offset(limit)
+        )
+    )
     if not keep_ids:
         return 0
     result = db.execute(delete(Message).where(Message.id.in_(keep_ids)))
@@ -154,10 +179,12 @@ def delete_messages(db: Session, session_id: str) -> int:
     db.commit()
     return int(result.rowcount or 0)
 
+
 def delete_quick_messages(db: Session, user_id: str) -> int:
     """Очистить историю быстрых запросов пользователя (session_id IS NULL)."""
-    result = db.execute(delete(Message).where(Message.user_id == user_id,
-                                              Message.session_id.is_(None)))
+    result = db.execute(
+        delete(Message).where(Message.user_id == user_id, Message.session_id.is_(None))
+    )
     db.commit()
     return int(result.rowcount or 0)
 
@@ -172,9 +199,7 @@ def delete_message(db: Session, message_id: str, *, user_id: str) -> int:
 
     Возвращает количество удалённых строк (1 или 2).
     """
-    message = db.scalar(
-        select(Message).where(Message.id == message_id,
-                              Message.user_id == user_id))
+    message = db.scalar(select(Message).where(Message.id == message_id, Message.user_id == user_id))
     if message is None:
         return 0
 
@@ -198,13 +223,18 @@ def _paired_message(db: Session, message: Message) -> Message | None:
     if message.role not in {"user", "assistant"}:
         return None
 
-    same_scope = (Message.session_id == message.session_id
-                  if message.session_id is not None
-                  else Message.session_id.is_(None))
-    items = list(db.scalars(
-        select(Message)
-        .where(same_scope, Message.user_id == message.user_id)
-        .order_by(*_oldest_first())))
+    same_scope = (
+        Message.session_id == message.session_id
+        if message.session_id is not None
+        else Message.session_id.is_(None)
+    )
+    items = list(
+        db.scalars(
+            select(Message)
+            .where(same_scope, Message.user_id == message.user_id)
+            .order_by(*_oldest_first())
+        )
+    )
     index = next((i for i, m in enumerate(items) if m.id == message.id), None)
     if index is None:
         return None
@@ -219,12 +249,14 @@ def _paired_message(db: Session, message: Message) -> Message | None:
 
 def last_exchange(db: Session, session_id: str) -> tuple[str, str] | None:
     """Последние вопрос и ответ — для восстановления диалога при resume."""
-    messages = list(db.scalars(
-        select(Message)
-        .where(Message.session_id == session_id)
-        .order_by(*_newest_first())
-        .limit(2)
-    ))
+    messages = list(
+        db.scalars(
+            select(Message)
+            .where(Message.session_id == session_id)
+            .order_by(*_newest_first())
+            .limit(2)
+        )
+    )
     if len(messages) < 2:
         return None
     reply, question = messages[0], messages[1]

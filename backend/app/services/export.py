@@ -96,8 +96,8 @@ class BibliographyEntry:
     """Запись списка литературы в сквозной нумерации статьи."""
 
     number: int
-    key: str          # стабильный ключ источника (dockey) — для дедупликации
-    label: str        # подпись в списке литературы
+    key: str  # стабильный ключ источника (dockey) — для дедупликации
+    label: str  # подпись в списке литературы
     old_numbers: list[int]  # номера из карт цитат отдельных генераций
 
 
@@ -141,8 +141,7 @@ def _section_number_maps(project: Project) -> dict[str, dict[int, str]]:
 
 def _normalize_bracketed_ranges(text: str) -> str:
     """`[3]–[5]` -> `[3-5]`: диапазон в одном маркере вместо двух."""
-    return BRACKETED_RANGE_RE.sub(
-        lambda span: f"[{span.group(1)}-{span.group(2)}]", text or "")
+    return BRACKETED_RANGE_RE.sub(lambda span: f"[{span.group(1)}-{span.group(2)}]", text or "")
 
 
 def _expand_group(group: str) -> list[int]:
@@ -190,17 +189,16 @@ def rewrite_citations(text: str, mapping: dict[int, int]) -> str:
     return CITE_RE.sub(replace, _normalize_bracketed_ranges(text))
 
 
-def plan_citations(project: Project,
-                   sections: Sequence[dict[str, Any]] | None = None
-                   ) -> CitationPlan:
+def plan_citations(
+    project: Project, sections: Sequence[dict[str, Any]] | None = None
+) -> CitationPlan:
     """Сквозная нумерация статьи: текст разделов и список литературы.
 
     Порядок — по первому появлению источника в тексте, как это делает
     PaperQA2 в `PQASession.populate_formatted_answers_and_bib_...`
     (там ключом служит `text.name`, здесь — `dockey`).
     """
-    sections = list(sections if sections is not None
-                    else project_sections(project))
+    sections = list(sections if sections is not None else project_sections(project))
     number_maps = _section_number_maps(project)
     label_by_key: dict[str, str] = {}
     # Подписи источников — из текущих версий разделов.
@@ -225,7 +223,8 @@ def plan_citations(project: Project,
                 key = f"{UNRESOLVED_PREFIX}{section.get('name')}#{number}"
                 unresolved[key] = (
                     f"(источник не определён: ссылка [{number}] в разделе "
-                    f"«{section.get('name')}» — проверьте генерацию)")
+                    f"«{section.get('name')}» — проверьте генерацию)"
+                )
             if key not in numbers_by_key:
                 order.append(key)
                 numbers_by_key[key] = len(order)
@@ -237,28 +236,25 @@ def plan_citations(project: Project,
 
     references = [
         BibliographyEntry(
-            number=numbers_by_key[key], key=key,
+            number=numbers_by_key[key],
+            key=key,
             label=unresolved.get(key) or label_by_key.get(key, key),
             old_numbers=old_numbers[key],
         )
         for key in order
     ]
     renumbered = [
-        {**section,
-         "content_md": rewrite_citations(section.get("content_md") or "",
-                                         rewrite)}
+        {**section, "content_md": rewrite_citations(section.get("content_md") or "", rewrite)}
         for section, rewrite in zip(sections, rewrites, strict=True)
     ]
     return CitationPlan(sections=renumbered, references=references)
 
 
-def collect_references(project: Project,
-                       sections: Sequence[dict[str, Any]] | None = None
-                       ) -> list[BibliographyEntry]:
+def collect_references(
+    project: Project, sections: Sequence[dict[str, Any]] | None = None
+) -> list[BibliographyEntry]:
     """Список литературы статьи в сквозной нумерации."""
     return plan_citations(project, sections).references
-
-
 
 
 def _source_label(entry: dict[str, Any]) -> str:
@@ -266,8 +262,10 @@ def _source_label(entry: dict[str, Any]) -> str:
     if entry.get("source_scope") == "global":
         label = entry.get("citation") or entry.get("title") or ""
     else:
-        label = (f"{entry.get('title') or entry.get('docname')} "
-                 f"({entry.get('category') or 'без категории'})")
+        label = (
+            f"{entry.get('title') or entry.get('docname')} "
+            f"({entry.get('category') or 'без категории'})"
+        )
     return str(label).strip()
 
 
@@ -290,16 +288,33 @@ def to_bibtex(entries: Sequence[dict[str, Any]]) -> str:
     (`DocDetails.populate_bibtex_key_citation`), поэтому недостающие поля
     отмечаются как есть — выдумывать их нельзя.
     """
-    types = {"article": "article", "book": "book", "inbook": "inbook",
-             "inproceedings": "inproceedings", "misc": "misc",
-             "report": "techreport", "techreport": "techreport",
-             "dataset": "misc", "preprint": "misc"}
+    types = {
+        "article": "article",
+        "book": "book",
+        "inbook": "inbook",
+        "inproceedings": "inproceedings",
+        "misc": "misc",
+        "report": "techreport",
+        "techreport": "techreport",
+        "dataset": "misc",
+        "preprint": "misc",
+    }
     out: list[str] = []
     for entry in entries:
         kind = types.get(_bibtex_entry_type(entry), "misc")
         fields: list[str] = []
-        for name in ("author", "title", "journal", "year", "volume",
-                     "number", "pages", "doi", "url", "publisher"):
+        for name in (
+            "author",
+            "title",
+            "journal",
+            "year",
+            "volume",
+            "number",
+            "pages",
+            "doi",
+            "url",
+            "publisher",
+        ):
             value = str(entry.get(name) or "").strip()
             if value:
                 fields.append(f"  {name} = {{{value}}}")
@@ -360,15 +375,15 @@ def _bibtex_key(entry: dict[str, Any]) -> str:
     по спецификации ограничен 7-битным набором. Русское название остаётся
     в поле `title`.
     """
-    explicit = "".join(
-        ch for ch in str(entry.get("key") or "") if ch.isascii() and ch.isalnum())
+    explicit = "".join(ch for ch in str(entry.get("key") or "") if ch.isascii() and ch.isalnum())
     if explicit:
         return explicit
     author = str(entry.get("author") or "").strip().split(",")[0]
     surname = "".join(ch for ch in author if ch.isascii() and ch.isalnum())
     year = "".join(ch for ch in str(entry.get("year") or "") if ch.isdigit())
-    word = next((w for w in str(entry.get("title") or "").split()
-                 if w.isascii() and w.isalnum()), "")
+    word = next(
+        (w for w in str(entry.get("title") or "").split() if w.isascii() and w.isalnum()), ""
+    )
     key = "".join(ch for ch in f"{surname}{year}{word}" if ch.isalnum())[:48]
     return key or "source"
 
@@ -433,8 +448,7 @@ def render_docx(project: Project, *, author: str | None = None) -> DocxResult:
     buffer = io.BytesIO()
     document.save(buffer)
     safe = re.sub(r'[<>:"/\\|?*]+', "_", project.title)[:60] or "article"
-    return DocxResult(content=buffer.getvalue(), filename=f"{safe}.docx",
-                      warnings=warnings)
+    return DocxResult(content=buffer.getvalue(), filename=f"{safe}.docx", warnings=warnings)
 
 
 # --------------------------------------------------------------------------- zip
@@ -445,8 +459,9 @@ class ExportBundle:
     files: list[str] = field(default_factory=list)
 
 
-def build_zip(project: Project, documents: Sequence[Document], *,
-              include_documents: bool = True) -> ExportBundle:
+def build_zip(
+    project: Project, documents: Sequence[Document], *, include_documents: bool = True
+) -> ExportBundle:
     """ZIP со статьёй, библиографией и папкой references/ с исходниками."""
     buffer = io.BytesIO()
     safe = re.sub(r'[<>:"/\\|?*]+', "_", project.title)[:60] or "article"
@@ -481,12 +496,10 @@ def build_zip(project: Project, documents: Sequence[Document], *,
                         payload = handle.read()
                 except OSError:
                     continue
-                archive.writestr(f"references/{document.filename or document.id}",
-                                 payload)
+                archive.writestr(f"references/{document.filename or document.id}", payload)
                 files.append(f"references/{document.filename or document.id}")
 
-    return ExportBundle(content=buffer.getvalue(), filename=f"{safe}.zip",
-                        files=files)
+    return ExportBundle(content=buffer.getvalue(), filename=f"{safe}.zip", files=files)
 
 
 def _plain_label(label: str) -> str:
@@ -494,8 +507,9 @@ def _plain_label(label: str) -> str:
     return re.sub(r"\s*\([^()]+\)\s*$", "", str(label or "")).strip()
 
 
-def _bibtex_entries(project: Project,
-                    documents: Sequence[Document] | None = None) -> list[dict[str, Any]]:
+def _bibtex_entries(
+    project: Project, documents: Sequence[Document] | None = None
+) -> list[dict[str, Any]]:
     """Записи BibTeX — по источникам списка литературы, без дублей.
 
     Раньше сюда попадали только глобальные источники, из-за чего у статьи,
@@ -515,13 +529,15 @@ def _bibtex_entries(project: Project,
             continue
         # `label` — имя источника для списка в стиле PaperQA2, без категории:
         # категория нужна в списке литературы, но не внутри скобок цитаты.
-        entry: dict[str, Any] = {"label": _plain_label(ref.label),
-                                 "title": ref.label, "type": "article"}
+        entry: dict[str, Any] = {
+            "label": _plain_label(ref.label),
+            "title": ref.label,
+            "type": "article",
+        }
         document = by_dockey.get(ref.key)
         if document is not None:
             entry.update(_document_bibtex_fields(document))
-            entry["label"] = _plain_label(
-                document.title or document.docname or ref.label)
+            entry["label"] = _plain_label(document.title or document.docname or ref.label)
         # Ключ обязан быть уникальным: BibTeX идентифицирует запись по ключу,
         # и два одинаковых ключа — это молчаливая потеря одной из записей.
         key = _bibtex_key(entry)
@@ -594,11 +610,12 @@ def _citation_block(head: str) -> str:
     Без якоря автор искался бы по всему файлу и цеплял слова из текста
     статьи, поэтому блок ограничен заголовком.
     """
-    match = re.search(r"^#{0,3}\s*(?:Источник|Source|Статья)\s*:?\s*$",
-                     head, re.IGNORECASE | re.MULTILINE)
+    match = re.search(
+        r"^#{0,3}\s*(?:Источник|Source|Статья)\s*:?\s*$", head, re.IGNORECASE | re.MULTILINE
+    )
     if not match:
         return head
-    rest = head[match.end():]
+    rest = head[match.end() :]
     end = re.search(r"^#{1,3}\s+\S", rest, re.MULTILINE)
     return rest[: end.start()] if end else rest
 
@@ -614,7 +631,9 @@ def _parse_citation_entry(block: str) -> dict[str, Any]:
     entry = re.match(
         r"\s*((?:[A-ZА-ЯЁ][A-Za-zА-Яа-яЁё'’\-]+\s+){1,3})"
         r"([A-ZА-ЯЁ]\.(?:\s*[A-ZА-ЯЁ]\.)*)"
-        r"\s*(.*?)\s*//", text)
+        r"\s*(.*?)\s*//",
+        text,
+    )
     if entry:
         surname = " ".join(entry.group(1).split())
         initials = re.sub(r"\s+", " ", entry.group(2)).strip()

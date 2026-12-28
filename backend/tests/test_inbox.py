@@ -23,12 +23,14 @@ from app.services.inbox import (
 @pytest.fixture
 def inbox_app(service_app, tmp_path):
     """Настройки с отдельными каталогами inbox/library/rejected."""
-    app = service_app.model_copy(update={
-        "data_dir": tmp_path / "data",
-        "inbox_dir": tmp_path / "inbox",
-        "library_dir": tmp_path / "data" / "documents" / "library",
-        "rejected_dir": tmp_path / "data" / "rejected",
-    })
+    app = service_app.model_copy(
+        update={
+            "data_dir": tmp_path / "data",
+            "inbox_dir": tmp_path / "inbox",
+            "library_dir": tmp_path / "data" / "documents" / "library",
+            "rejected_dir": tmp_path / "data" / "rejected",
+        }
+    )
     app.ensure_dirs()
     return app
 
@@ -180,8 +182,15 @@ def test_peek_reports_busy_while_run_open(db, inbox_service, admin_user):
 def test_interrupted_run_is_closed_with_reason(db, inbox_service, admin_user):
     """Прогон, оставшийся `running` (обрыв процесса), закрывается с причиной."""
     run = inbox_service.start_run(db, admin_user)
-    db.add(InboxFile(run_id=run.id, rel_path="a.txt", abs_path="/x/a.txt",
-                     status=InboxFileStatus.indexed, stage="indexed"))
+    db.add(
+        InboxFile(
+            run_id=run.id,
+            rel_path="a.txt",
+            abs_path="/x/a.txt",
+            status=InboxFileStatus.indexed,
+            stage="indexed",
+        )
+    )
     db.commit()
 
     closed = inbox_service.reconcile_interrupted(db)

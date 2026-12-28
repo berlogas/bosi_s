@@ -47,18 +47,21 @@ def ensure_writable(session: ResearchSession) -> ResearchSession:
     return session
 
 
-def pause_session(db: Session, session: ResearchSession,
-                  note: str | None = None) -> ResearchSession:
+def pause_session(
+    db: Session, session: ResearchSession, note: str | None = None
+) -> ResearchSession:
     """Пауза с заметкой: сессия остаётся открытой, но закреплена пользователем."""
     ensure_writable(session)
     session.status = SessionStatus.paused
     db.commit()
-    return touch_session(db, session, action_type="session.paused",
-                         action_label="Пауза с заметкой", note=note)
+    return touch_session(
+        db, session, action_type="session.paused", action_label="Пауза с заметкой", note=note
+    )
 
 
-def archive_session(db: Session, session: ResearchSession,
-                    note: str | None = None) -> ResearchSession:
+def archive_session(
+    db: Session, session: ResearchSession, note: str | None = None
+) -> ResearchSession:
     """Ручная архивация — то же состояние, что ставит reaper по TTL."""
     session.status = SessionStatus.archived
     session.archived_at = utcnow()
@@ -77,8 +80,9 @@ def reactivate_session(db: Session, session: ResearchSession) -> ResearchSession
     if session.status is SessionStatus.paused:
         session.status = SessionStatus.active
         db.commit()
-    return touch_session(db, session, action_type="session.resumed",
-                         action_label="Возврат к работе")
+    return touch_session(
+        db, session, action_type="session.resumed", action_label="Возврат к работе"
+    )
 
 
 # --------------------------------------------------------------------------- состояние
@@ -102,26 +106,24 @@ def save_state(
         return session, False
 
     if snapshot is not None:
-        current = {k: v for k, v in (session.state_snapshot or {}).items()
-                   if k != STATE_META_KEY}
+        current = {k: v for k, v in (session.state_snapshot or {}).items() if k != STATE_META_KEY}
         if current == snapshot and not force:
             # состояние не изменилось — продлеваем TTL, но не пишем снапшот
-            touch_session(db, session, action_type=action_type,
-                          action_label=action_label, note=note)
+            touch_session(
+                db, session, action_type=action_type, action_label=action_label, note=note
+            )
             return session, False
         merged = dict(snapshot)
         merged[STATE_META_KEY] = utcnow().isoformat()
         session.state_snapshot = merged
 
-    touch_session(db, session, action_type=action_type, action_label=action_label,
-                  note=note)
+    touch_session(db, session, action_type=action_type, action_label=action_label, note=note)
     return session, True
 
 
 def state_snapshot(session: ResearchSession) -> dict[str, Any]:
     """Снапшот без служебного поля `saved_at`."""
-    return {k: v for k, v in (session.state_snapshot or {}).items()
-            if k != STATE_META_KEY}
+    return {k: v for k, v in (session.state_snapshot or {}).items() if k != STATE_META_KEY}
 
 
 def state_saved_at(session: ResearchSession) -> str | None:
@@ -129,8 +131,9 @@ def state_saved_at(session: ResearchSession) -> str | None:
 
 
 # --------------------------------------------------------------------------- purge
-def purge_expired_archives(db: Session, *, retention_days: int | None = None
-                           ) -> list[dict[str, Any]]:
+def purge_expired_archives(
+    db: Session, *, retention_days: int | None = None
+) -> list[dict[str, Any]]:
     """Очистить архивы старше retention-политики.
 
     Строка сессии остаётся как tombstone (`purged_at` — «снесено, в выдаче нет»),
@@ -141,32 +144,35 @@ def purge_expired_archives(db: Session, *, retention_days: int | None = None
 
     days = retention_days if retention_days is not None else get_settings().archive_retention_days
     cutoff = utcnow() - timedelta(days=days)
-    due = list(db.scalars(
-        select(ResearchSession).where(
-            ResearchSession.status == SessionStatus.archived,
-            ResearchSession.archived_at.is_not(None),
-            ResearchSession.archived_at <= cutoff,
-            ResearchSession.purged_at.is_(None),
-        )))
+    due = list(
+        db.scalars(
+            select(ResearchSession).where(
+                ResearchSession.status == SessionStatus.archived,
+                ResearchSession.archived_at.is_not(None),
+                ResearchSession.archived_at <= cutoff,
+                ResearchSession.purged_at.is_(None),
+            )
+        )
+    )
     purged: list[dict[str, Any]] = []
     now = utcnow()
     for session in due:
         paths = session_document_paths(db, session.id)
-        documents = list(db.scalars(
-            select(Document).where(Document.session_id == session.id)))
+        documents = list(db.scalars(select(Document).where(Document.session_id == session.id)))
         for document in documents:
             db.delete(document)  # document_links уйдут каскадом
-        for message in db.scalars(
-                select(Message).where(Message.session_id == session.id)):
+        for message in db.scalars(select(Message).where(Message.session_id == session.id)):
             db.delete(message)
         session.purged_at = now
-        purged.append({
-            "session_id": session.id,
-            "user_id": session.user_id,
-            "title": session.title,
-            "paths": paths,
-            "documents": len(documents),
-        })
+        purged.append(
+            {
+                "session_id": session.id,
+                "user_id": session.user_id,
+                "title": session.title,
+                "paths": paths,
+                "documents": len(documents),
+            }
+        )
     db.commit()
     return purged
 
@@ -190,12 +196,24 @@ def session_summary(db: Session, session: ResearchSession) -> dict[str, Any]:
     from app.db.repositories import documents as docs_repo
 
     session_id = session.id
-    messages = int(db.scalar(
-        select(func.count()).select_from(Message)
-        .where(Message.session_id == session_id))) or 0
-    links = int(db.scalar(
-        select(func.count()).select_from(DocumentLink)
-        .where(DocumentLink.session_id == session_id))) or 0
+    messages = (
+        int(
+            db.scalar(
+                select(func.count()).select_from(Message).where(Message.session_id == session_id)
+            )
+        )
+        or 0
+    )
+    links = (
+        int(
+            db.scalar(
+                select(func.count())
+                .select_from(DocumentLink)
+                .where(DocumentLink.session_id == session_id)
+            )
+        )
+        or 0
+    )
     document_stats = docs_repo.documents_summary(db, session_id)
     settings = get_settings()
     return {

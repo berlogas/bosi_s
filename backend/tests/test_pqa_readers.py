@@ -17,8 +17,7 @@ from app.services.pqa_readers import parse_text_utf8
 
 def test_utf8_file_is_read_without_mojibake(tmp_path: Path) -> None:
     path = tmp_path / "doc.md"
-    path.write_text("# Биомасса в Баренцевом море\n\nХлорофилл-а 1,495.\n",
-                    encoding="utf-8")
+    path.write_text("# Биомасса в Баренцевом море\n\nХлорофилл-а 1,495.\n", encoding="utf-8")
 
     parsed = parse_text_utf8(path, split_lines=True)
 
@@ -58,8 +57,7 @@ def test_parser_is_installed_in_paperqa() -> None:
 
 def test_real_document_parses_clean() -> None:
     """Живой документ из эталона (тот самый, что ловился mojibake)."""
-    doc = (Path(__file__).resolve().parents[2]
-           / "backend/scripts/eval/docs/barents_biomass.md")
+    doc = Path(__file__).resolve().parents[2] / "backend/scripts/eval/docs/barents_biomass.md"
     if not doc.exists():
         import pytest
 

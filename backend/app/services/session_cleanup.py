@@ -112,12 +112,12 @@ async def purge_session_artifacts(
 
     Возвращает, что именно удалено: `files_removed`, `chunks_removed`.
     """
-    files_removed = await anyio.to_thread.run_sync(
-        remove_session_files, session_id, list(paths))
+    files_removed = await anyio.to_thread.run_sync(remove_session_files, session_id, list(paths))
     chunks_removed = await clear_session_collection(session_id)
     locks.reset_session_lock(session_id)
-    log.info("session_cleanup: сессия=%s файлов=%d чанков=%d",
-             session_id, files_removed, chunks_removed)
+    log.info(
+        "session_cleanup: сессия=%s файлов=%d чанков=%d", session_id, files_removed, chunks_removed
+    )
     return {"files_removed": files_removed, "chunks_removed": chunks_removed}
 
 

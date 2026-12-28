@@ -72,8 +72,21 @@ class Settings(BaseSettings):
     upload_max_mb: int = 200
     allowed_extensions: list[str] = Field(
         default_factory=lambda: [
-            ".pdf", ".txt", ".md", ".html", ".htm", ".docx", ".xlsx", ".pptx",
-            ".csv", ".tsv", ".json", ".yaml", ".yml", ".py", ".ts",
+            ".pdf",
+            ".txt",
+            ".md",
+            ".html",
+            ".htm",
+            ".docx",
+            ".xlsx",
+            ".pptx",
+            ".csv",
+            ".tsv",
+            ".json",
+            ".yaml",
+            ".yml",
+            ".py",
+            ".ts",
         ]
     )
 
@@ -162,15 +175,17 @@ class Settings(BaseSettings):
     # должно отвечать на вопрос и через год.
     # Префиксы реальных action из кода (grep `action="..."`); сравнение
     # по LIKE "префикс%", поэтому `admin.` прикрывает всю админку.
-    audit_protected_actions: list[str] = Field(default_factory=lambda: [
-        "admin.user.delete",
-        "admin.reset",
-        "admin.backup.delete",
-        "admin.documents.clear",
-        "admin.inbox.rejected.clear",
-        "session.delete",
-        "project.delete",
-    ])
+    audit_protected_actions: list[str] = Field(
+        default_factory=lambda: [
+            "admin.user.delete",
+            "admin.reset",
+            "admin.backup.delete",
+            "admin.documents.clear",
+            "admin.inbox.rejected.clear",
+            "session.delete",
+            "project.delete",
+        ]
+    )
 
     # ---------- безопасность (Фаза 9) ----------
     # Разрешить импорт документов откуда угодно. По умолчанию выключено:
@@ -274,8 +289,7 @@ class Settings(BaseSettings):
     def is_sqlite(self) -> bool:
         return self.resolved_db_url.startswith("sqlite")
 
-    @field_validator("data_dir", "db_path", "pqa_home", "hf_home", "torch_home",
-                      "backup_dir")
+    @field_validator("data_dir", "db_path", "pqa_home", "hf_home", "torch_home", "backup_dir")
     @classmethod
     def _abs_path(cls, value: Path | None) -> Path | None:
         """Относительные пути в .env разрешаем от корня репозитория, а не от CWD."""
@@ -287,8 +301,14 @@ class Settings(BaseSettings):
         return expanded
 
     @field_validator(
-        "database_url", "db_path", "pqa_home", "summary_llm_model", "prompts_system",
-        "prompts_qa", "llm_api_base", "llm_api_key",
+        "database_url",
+        "db_path",
+        "pqa_home",
+        "summary_llm_model",
+        "prompts_system",
+        "prompts_qa",
+        "llm_api_base",
+        "llm_api_key",
         mode="before",
     )
     @classmethod
@@ -311,8 +331,7 @@ class Settings(BaseSettings):
     def _check_summary_timeout(cls, value: float) -> float:
         """Отрицательный предел ожидания сводок бессмысленен."""
         if value < 0:
-            raise ValueError(
-                "EVIDENCE_SUMMARY_TIMEOUT_SECONDS не может быть отрицательным")
+            raise ValueError("EVIDENCE_SUMMARY_TIMEOUT_SECONDS не может быть отрицательным")
         return value
 
     def validate_runtime(self) -> list[str]:
@@ -325,24 +344,25 @@ class Settings(BaseSettings):
             raise RuntimeError(
                 f"SECRET_KEY короче {self.min_secret_key_length} символов: "
                 "подпись JWT будет ненадёжной. Сгенерируйте новый: "
-                "python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+                'python -c "import secrets; print(secrets.token_urlsafe(48))"'
             )
         if "change-me" in self.secret_key.lower():
-            raise RuntimeError(
-                "SECRET_KEY остался шаблонным из .env.example — замените его.")
+            raise RuntimeError("SECRET_KEY остался шаблонным из .env.example — замените его.")
         if self.environment == "prod":
             if self.debug:
                 warnings.append("DEBUG=true в prod — отключите отладочный режим.")
             if self.multimodal:
                 warnings.append("MULTIMODAL=true в prod — требовался OFF.")
             if not self.offline_mode:
-                warnings.append("OFFLINE_MODE=false: возможны внешние запросы "
-                                "к Crossref/Semantic Scholar.")
+                warnings.append(
+                    "OFFLINE_MODE=false: возможны внешние запросы к Crossref/Semantic Scholar."
+                )
         if self.evidence_skip_summary:
             warnings.append(
                 "EVIDENCE_SKIP_SUMMARY=true: сырой текст в контексте вместо "
                 "LLM-сводок — быстрее и честнее, но с облачной моделью растёт "
-                "prefill (замер SPICE_REPORT: ответ 817 с).")
+                "prefill (замер SPICE_REPORT: ответ 817 с)."
+            )
         if self.evidence_min_relevance_score > 0:
             warnings.append(
                 f"EVIDENCE_MIN_RELEVANCE_SCORE={self.evidence_min_relevance_score}: "
@@ -351,20 +371,29 @@ class Settings(BaseSettings):
                 "(answer.evidence_relevance_score_cutoff), выставляемый из этого "
                 "же значения: фактический отсев — больший из двух. На корпусе "
                 "из 9 документов диапазоны релевантных и посторонних фрагментов "
-                "перекрываются, и порог выше 0.82 рискует отсечь нужное.")
+                "перекрываются, и порог выше 0.82 рискует отсечь нужное."
+            )
         if self.allow_external_import_paths:
-            warnings.append("ALLOW_EXTERNAL_IMPORT_PATHS=true: импорт файлов "
-                            "разрешён вне каталога данных.")
+            warnings.append(
+                "ALLOW_EXTERNAL_IMPORT_PATHS=true: импорт файлов разрешён вне каталога данных."
+            )
         if self.allow_destructive_reset:
             warnings.append(
                 "ALLOW_DESTRUCTIVE_RESET=true: сброс состояния разрешён даже в "
-                "prod — документы, сессии и сообщения удаляются безвозвратно.")
+                "prod — документы, сессии и сообщения удаляются безвозвратно."
+            )
         return warnings
 
     def ensure_dirs(self) -> None:
-        for path in (self.data_dir, self.resolved_pqa_home, self.sessions_dir,
-                     self.documents_dir, self.resolved_inbox_dir,
-                     self.resolved_library_dir, self.resolved_rejected_dir):
+        for path in (
+            self.data_dir,
+            self.resolved_pqa_home,
+            self.sessions_dir,
+            self.documents_dir,
+            self.resolved_inbox_dir,
+            self.resolved_library_dir,
+            self.resolved_rejected_dir,
+        ):
             path.mkdir(parents=True, exist_ok=True)
 
     def public_summary(self) -> dict[str, object]:

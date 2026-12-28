@@ -119,8 +119,7 @@ def test_audit_stats_reports_total_and_bounds(db) -> None:
 
 def test_audit_writes_and_prunes_together(db, admin_user) -> None:
     """Реальная запись журнала стареет и выселяется — вместе с остальными."""
-    entry = audit(db, action="admin.user.update", actor=admin_user,
-                  username="ivanov.i")
+    entry = audit(db, action="admin.user.update", actor=admin_user, username="ivanov.i")
     entry.created_at = utcnow() - timedelta(days=365)
     db.commit()
 
@@ -128,15 +127,23 @@ def test_audit_writes_and_prunes_together(db, admin_user) -> None:
 
     assert audit_stats(db)["total"] == 0
 
+
 # ------------------------------------------------------------------ reaper и API
 async def test_reaper_prunes_audit_on_due(monkeypatch) -> None:
     """Reaper вызывает ретрацию и только раз в сутки, а не каждый проход."""
     from app.workers import reaper as reaper_module
 
-    monkeypatch.setattr(reaper_module, "prune_audit_repo",
-                        lambda db: {"removed_by_age": 3, "removed_overflow": 0,
-                                    "removed_total": 3, "total": 10,
-                                    "needs_vacuum": False})
+    monkeypatch.setattr(
+        reaper_module,
+        "prune_audit_repo",
+        lambda db: {
+            "removed_by_age": 3,
+            "removed_overflow": 0,
+            "removed_total": 3,
+            "total": 10,
+            "needs_vacuum": False,
+        },
+    )
     monkeypatch.setattr(reaper_module, "_last_audit_prune", 0.0)
 
     first = await reaper_module.prune_audit_if_due(force=True)
@@ -150,10 +157,17 @@ async def test_vacuum_runs_after_prune(monkeypatch) -> None:
     """Удалённые строки должны вернуть место файлу — вызывается VACUUM."""
     from app.workers import reaper as reaper_module
 
-    monkeypatch.setattr(reaper_module, "prune_audit_repo",
-                        lambda db: {"removed_by_age": 0, "removed_overflow": 5,
-                                    "removed_total": 5, "total": 5,
-                                    "needs_vacuum": True})
+    monkeypatch.setattr(
+        reaper_module,
+        "prune_audit_repo",
+        lambda db: {
+            "removed_by_age": 0,
+            "removed_overflow": 5,
+            "removed_total": 5,
+            "total": 5,
+            "needs_vacuum": True,
+        },
+    )
     monkeypatch.setattr(reaper_module, "vacuum_audit", lambda db: True)
     monkeypatch.setattr(reaper_module, "_last_audit_prune", 0.0)
 

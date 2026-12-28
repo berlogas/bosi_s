@@ -29,12 +29,16 @@ def test_manifest_reports_counts_and_dirs(db_engine, db, tmp_path, monkeypatch) 
     from app.core.security import hash_password
     from app.db.repositories.users import create_user
 
-    create_user(db, username="bcp-user", password="backup-pass-123",
-                hashed_password=hash_password("backup-pass-123"))
+    create_user(
+        db,
+        username="bcp-user",
+        password="backup-pass-123",
+        hashed_password=hash_password("backup-pass-123"),
+    )
 
     settings = Settings(
         data_dir=tmp_path,
-        database_url=str(db_engine.url),   # БД та, что создала фикстура
+        database_url=str(db_engine.url),  # БД та, что создала фикстура
         environment="test",
         secret_key="test-secret-key-0123456789",
         _env_file=None,  # type: ignore[call-arg]
@@ -136,8 +140,9 @@ def test_manifest_writes_output_file(db_engine, tmp_path, monkeypatch) -> None:
 def test_resolved_db_path_posix(tmp_path, url: str, expected: str) -> None:
     from app.config import Settings
 
-    settings = Settings(data_dir=tmp_path, database_url=url,
-                        secret_key="test-secret-key-0123456789", _env_file=None)  # type: ignore[call-arg]
+    settings = Settings(
+        data_dir=tmp_path, database_url=url, secret_key="test-secret-key-0123456789", _env_file=None
+    )  # type: ignore[call-arg]
     # путь сверяем в posix-виде: на Windows str(Path('/data/x')) даёт backslash
     assert settings.resolved_db_path.as_posix() == expected
 
@@ -145,8 +150,12 @@ def test_resolved_db_path_posix(tmp_path, url: str, expected: str) -> None:
 def test_resolved_db_path_ignores_non_sqlite(tmp_path) -> None:
     from app.config import Settings
 
-    settings = Settings(data_dir=tmp_path, database_url="postgresql://host/boasi",
-                        secret_key="test-secret-key-0123456789", _env_file=None)  # type: ignore[call-arg]
+    settings = Settings(
+        data_dir=tmp_path,
+        database_url="postgresql://host/boasi",
+        secret_key="test-secret-key-0123456789",
+        _env_file=None,
+    )  # type: ignore[call-arg]
     assert settings.resolved_db_path is None
 
 

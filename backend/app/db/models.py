@@ -167,30 +167,30 @@ class SearchMode(str, enum.Enum):
 class SectionKind(str, enum.Enum):
     """Тип раздела — определяет стратегию генерации и промпт."""
 
-    standard = "standard"              # обычный раздел (Introduction, Methods, ...)
+    standard = "standard"  # обычный раздел (Introduction, Methods, ...)
     literature_review = "literature_review"  # обзор литературы
-    data = "data"                      # описание собственных данных
-    discussion = "discussion"          # обсуждение
-    custom = "custom"                  # пользовательский раздел
+    data = "data"  # описание собственных данных
+    discussion = "discussion"  # обсуждение
+    custom = "custom"  # пользовательский раздел
 
 
 class SectionStatus(str, enum.Enum):
     """Статус раздела в плане проекта."""
 
-    pending = "pending"           # ожидает генерации
-    in_progress = "in_progress"   # генерируется / редактируется
-    review = "review"             # на ревью у автора
-    approved = "approved"         # одобрен, можно переводить
+    pending = "pending"  # ожидает генерации
+    in_progress = "in_progress"  # генерируется / редактируется
+    review = "review"  # на ревью у автора
+    approved = "approved"  # одобрен, можно переводить
 
 
 class VersionStatus(str, enum.Enum):
     """Статус версии раздела."""
 
-    draft = "draft"               # черновик (только что сгенерирован)
-    review = "review"             # на ревью
-    approved = "approved"         # одобрен автором
-    superseded = "superseded"     # заменён новой версией
-    archived = "archived"         # архивная версия (для истории)
+    draft = "draft"  # черновик (только что сгенерирован)
+    review = "review"  # на ревью
+    approved = "approved"  # одобрен автором
+    superseded = "superseded"  # заменён новой версией
+    archived = "archived"  # архивная версия (для истории)
 
 
 class TranslationStatus(str, enum.Enum):
@@ -214,8 +214,7 @@ class User(Base):
     role: Mapped[Role] = mapped_column(Enum(Role, native_enum=False), default=Role.researcher)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
     sessions: Mapped[list[ResearchSession]] = relationship(back_populates="user")
@@ -257,10 +256,8 @@ class ResearchSession(Base):
 
     # жизненный цикл
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                onupdate=utcnow)
-    last_activity_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                       index=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+    last_activity_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
     archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     purged_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
@@ -285,8 +282,9 @@ class Document(Base):
     session_id: Mapped[str | None] = mapped_column(
         ForeignKey("research_sessions.id", ondelete="CASCADE"), nullable=True, index=True
     )
-    owner_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"),
-                                                index=True)
+    owner_user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
     added_by: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
 
     category: Mapped[DocumentCategory] = mapped_column(
@@ -321,8 +319,7 @@ class Document(Base):
     source: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     session: Mapped[ResearchSession | None] = relationship(back_populates="documents")
     links: Mapped[list[DocumentLink]] = relationship(
@@ -343,8 +340,9 @@ class Project(Base):
     __tablename__ = "projects"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    session_id: Mapped[str] = mapped_column(ForeignKey("research_sessions.id", ondelete="CASCADE"),
-                                             index=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("research_sessions.id", ondelete="CASCADE"), index=True
+    )
     title: Mapped[str] = mapped_column(String(512))
     target_journal: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Язык генерации разделов статьи (ru | en и т.д.). Выбирается при создании
@@ -354,8 +352,8 @@ class Project(Base):
     # генерации разделов его содержимое добавляется в промпт как
     # дополнительные указания автору.
     style_guide_document_id: Mapped[str | None] = mapped_column(
-        ForeignKey("documents.id", ondelete="SET NULL"), nullable=True,
-        index=True)
+        ForeignKey("documents.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     status: Mapped[ProjectStatus] = mapped_column(
         Enum(ProjectStatus, native_enum=False), default=ProjectStatus.planning
     )
@@ -364,20 +362,21 @@ class Project(Base):
     # Меньше — выше. По умолчанию 0, чтобы старые проекты не «уехали».
     order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     session: Mapped[ResearchSession] = relationship(back_populates="projects")
     versions: Mapped[list[ProjectVersion]] = relationship(
-        back_populates="project", cascade="all, delete-orphan",
-        order_by="ProjectVersion.created_at")
+        back_populates="project", cascade="all, delete-orphan", order_by="ProjectVersion.created_at"
+    )
     section_plans: Mapped[list[SectionPlan]] = relationship(
-        back_populates="project", cascade="all, delete-orphan",
-        order_by="SectionPlan.order")
+        back_populates="project", cascade="all, delete-orphan", order_by="SectionPlan.order"
+    )
     language_policy: Mapped[ProjectLanguagePolicy | None] = relationship(
-        back_populates="project", cascade="all, delete-orphan", uselist=False)
+        back_populates="project", cascade="all, delete-orphan", uselist=False
+    )
     glossary: Mapped[list[TerminologyGlossary]] = relationship(
-        back_populates="project", cascade="all, delete-orphan")
+        back_populates="project", cascade="all, delete-orphan"
+    )
 
 
 class GenerationKind(str, enum.Enum):
@@ -403,27 +402,28 @@ class ProjectVersion(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
-        ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
     session_id: Mapped[str | None] = mapped_column(
-        ForeignKey("research_sessions.id", ondelete="CASCADE"), nullable=True, index=True)
+        ForeignKey("research_sessions.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     section_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     kind: Mapped[GenerationKind] = mapped_column(
-        Enum(GenerationKind, native_enum=False), default=GenerationKind.section)
+        Enum(GenerationKind, native_enum=False), default=GenerationKind.section
+    )
     content_md: Mapped[str] = mapped_column(Text, default="")
     word_count: Mapped[int] = mapped_column(Integer, default=0)
     seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     citation_map: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     stats: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_by: Mapped[str | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                 index=True)
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
 
     project: Mapped[Project] = relationship("Project", back_populates="versions")
 
-    __table_args__ = (
-        Index("ix_project_versions_project_created", "project_id", "created_at"),
-    )
+    __table_args__ = (Index("ix_project_versions_project_created", "project_id", "created_at"),)
 
 
 # ------------------------------------------------- section planning & versioning
@@ -438,10 +438,12 @@ class SectionPlan(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
-        ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
     name: Mapped[str] = mapped_column(String(255))
     kind: Mapped[SectionKind] = mapped_column(
-        Enum(SectionKind, native_enum=False), default=SectionKind.standard)
+        Enum(SectionKind, native_enum=False), default=SectionKind.standard
+    )
     order: Mapped[int] = mapped_column(Integer, default=0)
     required: Mapped[bool] = mapped_column(Boolean, default=True)
     word_target: Mapped[int] = mapped_column(Integer, default=500)
@@ -451,16 +453,18 @@ class SectionPlan(Base):
     language: Mapped[str] = mapped_column(String(10), default="ru")
     depends_on: Mapped[list[str]] = mapped_column(JSON, default=list)  # IDs других SectionPlan
     status: Mapped[SectionStatus] = mapped_column(
-        Enum(SectionStatus, native_enum=False), default=SectionStatus.pending)
+        Enum(SectionStatus, native_enum=False), default=SectionStatus.pending
+    )
     current_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     project: Mapped[Project] = relationship(back_populates="section_plans")
     versions: Mapped[list[SectionVersion]] = relationship(
-        back_populates="section_plan", cascade="all, delete-orphan",
-        order_by="SectionVersion.created_at")
+        back_populates="section_plan",
+        cascade="all, delete-orphan",
+        order_by="SectionVersion.created_at",
+    )
 
     __table_args__ = (
         Index("ix_section_plans_project_order", "project_id", "order"),
@@ -481,16 +485,20 @@ class SectionVersion(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     section_plan_id: Mapped[str] = mapped_column(
-        ForeignKey("section_plans.id", ondelete="CASCADE"), index=True)
+        ForeignKey("section_plans.id", ondelete="CASCADE"), index=True
+    )
     project_id: Mapped[str] = mapped_column(
-        ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
     session_id: Mapped[str | None] = mapped_column(
-        ForeignKey("research_sessions.id", ondelete="CASCADE"), nullable=True, index=True)
+        ForeignKey("research_sessions.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     # Контент
     content_md: Mapped[str] = mapped_column(Text, default="")
     language: Mapped[str] = mapped_column(String(10), default="ru")
     source_language: Mapped[str | None] = mapped_column(
-        String(10), nullable=True)  # если переведено
+        String(10), nullable=True
+    )  # если переведено
     word_count: Mapped[int] = mapped_column(Integer, default=0)
     # Цитирование
     citation_map: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
@@ -504,15 +512,16 @@ class SectionVersion(Base):
     # Качество
     quality_report: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     status: Mapped[VersionStatus] = mapped_column(
-        Enum(VersionStatus, native_enum=False), default=VersionStatus.draft)
+        Enum(VersionStatus, native_enum=False), default=VersionStatus.draft
+    )
     # Дерево версий
     parent_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     # Мета
     created_by: Mapped[str | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                  onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     section_plan: Mapped[SectionPlan] = relationship(back_populates="versions")
     project: Mapped[Project] = relationship()
@@ -533,7 +542,8 @@ class ProjectLanguagePolicy(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
-        ForeignKey("projects.id", ondelete="CASCADE"), unique=True, index=True)
+        ForeignKey("projects.id", ondelete="CASCADE"), unique=True, index=True
+    )
     primary_language: Mapped[str] = mapped_column(String(10), default="ru")
     allowed_languages: Mapped[list[str]] = mapped_column(JSON, default=lambda: ["ru", "en"])
     translate_on_approve: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -545,8 +555,7 @@ class ProjectLanguagePolicy(Base):
     # Максимум итераций агента
     max_generation_iterations: Mapped[int] = mapped_column(Integer, default=3)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     project: Mapped[Project] = relationship(back_populates="language_policy")
 
@@ -563,19 +572,17 @@ class TerminologyGlossary(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(
-        ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
     term: Mapped[str] = mapped_column(String(255))
     translations: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
     definition: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     project: Mapped[Project] = relationship(back_populates="glossary")
 
-    __table_args__ = (
-        UniqueConstraint("project_id", "term", name="uq_glossary_project_term"),
-    )
+    __table_args__ = (UniqueConstraint("project_id", "term", name="uq_glossary_project_term"),)
 
 
 class DocumentLink(Base):
@@ -584,8 +591,9 @@ class DocumentLink(Base):
     __tablename__ = "document_links"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"),
-                                              index=True)
+    document_id: Mapped[str] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
     project_id: Mapped[str | None] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
     )
@@ -610,8 +618,11 @@ class DocumentLink(Base):
         foreign_keys="DocumentLink.document_id",
     )
 
-    __table_args__ = (UniqueConstraint("document_id", "project_id", "target_document_id",
-                                       name="uq_document_link"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "document_id", "project_id", "target_document_id", name="uq_document_link"
+        ),
+    )
 
 
 # --------------------------------------------------------------------------- chat
@@ -627,19 +638,18 @@ class Message(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     role: Mapped[str] = mapped_column(String(16))  # user | assistant | system
     content: Mapped[str] = mapped_column(Text)
-    mode: Mapped[SearchMode | None] = mapped_column(Enum(SearchMode, native_enum=False),
-                                                   nullable=True)
+    mode: Mapped[SearchMode | None] = mapped_column(
+        Enum(SearchMode, native_enum=False), nullable=True
+    )
     sources: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     # Отчёты проверок ответа: {"citations": …, "grounding": …, "refusal": …}
     # (см. app/services/citation_guard.py и grounding.py)
-    checks: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True,
-                                                          default=dict)
+    checks: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True, default=dict)
     project_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     cost: Mapped[float] = mapped_column(Float, default=0.0)
     duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     token_counts: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
 
     __table_args__ = (Index("ix_messages_session_created", "session_id", "created_at"),)
 
@@ -658,8 +668,8 @@ class AuditLog(Base):
     user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
     ok: Mapped[bool] = mapped_column(Boolean, default=True)
     meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                index=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+
 
 # ------------------------------------------------------- chunks (PaperQA-состояние)
 class DocumentChunk(Base):
@@ -688,8 +698,9 @@ class DocumentChunk(Base):
     schema_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     doc_blob: Mapped[bytes] = mapped_column(LargeBinary)
     texts_blob: Mapped[bytes] = mapped_column(LargeBinary)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                  onupdate=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime, default=utcnow, onupdate=utcnow, index=True
+    )
 
 
 # --------------------------------------------------------------------- inbox
@@ -730,7 +741,8 @@ class InboxRun(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     trigger: Mapped[str] = mapped_column(String(32), default="manual")
     status: Mapped[InboxRunStatus] = mapped_column(
-        Enum(InboxRunStatus, native_enum=False), default=InboxRunStatus.running,
+        Enum(InboxRunStatus, native_enum=False),
+        default=InboxRunStatus.running,
         index=True,
     )
     inbox_dir: Mapped[str] = mapped_column(String(1024))
@@ -743,12 +755,12 @@ class InboxRun(Base):
     failed: Mapped[int] = mapped_column(Integer, default=0)
 
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                 index=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
     files: Mapped[list[InboxFile]] = relationship(
-        back_populates="run", cascade="all, delete-orphan",
+        back_populates="run",
+        cascade="all, delete-orphan",
     )
 
 
@@ -767,7 +779,8 @@ class InboxFile(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     run_id: Mapped[str] = mapped_column(
-        ForeignKey("inbox_runs.id", ondelete="CASCADE"), index=True,
+        ForeignKey("inbox_runs.id", ondelete="CASCADE"),
+        index=True,
     )
     rel_path: Mapped[str] = mapped_column(String(1024))
     abs_path: Mapped[str] = mapped_column(DataPath)
@@ -775,7 +788,8 @@ class InboxFile(Base):
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
 
     status: Mapped[InboxFileStatus] = mapped_column(
-        Enum(InboxFileStatus, native_enum=False), default=InboxFileStatus.discovered,
+        Enum(InboxFileStatus, native_enum=False),
+        default=InboxFileStatus.discovered,
     )
     # Шаг, на котором остановился: discovered/parsed/indexed/archived.
     stage: Mapped[str] = mapped_column(String(32), default="discovered")
@@ -786,11 +800,11 @@ class InboxFile(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=1)
 
     document_id: Mapped[str | None] = mapped_column(
-        ForeignKey("documents.id", ondelete="SET NULL"), nullable=True,
+        ForeignKey("documents.id", ondelete="SET NULL"),
+        nullable=True,
     )
     final_path: Mapped[str | None] = mapped_column(DataPath, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow,
-                                                  onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
 
     run: Mapped[InboxRun] = relationship(back_populates="files")

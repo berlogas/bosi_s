@@ -25,8 +25,7 @@ async def admin(client, admin_user):
 
 @pytest.fixture
 async def session_id(client, researcher):
-    response = await client.post("/api/sessions", json={"title": "Транзакции"},
-                                 headers=researcher)
+    response = await client.post("/api/sessions", json={"title": "Транзакции"}, headers=researcher)
     assert response.status_code == 201, response.text
     return response.json()["id"]
 
@@ -71,23 +70,19 @@ def test_atomic_rolls_back_all_changes_when_body_raises(db, researcher_user) -> 
     assert db.scalar(select(func.count()).select_from(ResearchSession)) == 0
 
 
-async def test_create_project_rolls_back_when_audit_fails(
-    client, researcher, monkeypatch
-) -> None:
+async def test_create_project_rolls_back_when_audit_fails(client, researcher, monkeypatch) -> None:
     import app.api.projects as projects_api
     from app.db.models import Project, ResearchSession, SectionPlan
     from app.db.session import get_session_factory
 
-    response = await client.post("/api/sessions", json={"title": "Проект"},
-                                 headers=researcher)
+    response = await client.post("/api/sessions", json={"title": "Проект"}, headers=researcher)
     session_id = response.json()["id"]
     monkeypatch.setattr(projects_api, "audit", _boom)
 
     with pytest.raises(RuntimeError):
         await client.post(
             f"/api/sessions/{session_id}/projects",
-            json={"title": "Упадёт",
-                  "sections": [{"name": "Introduction"}, {"name": "Methods"}]},
+            json={"title": "Упадёт", "sections": [{"name": "Introduction"}, {"name": "Methods"}]},
             headers=researcher,
         )
 
@@ -129,8 +124,9 @@ async def test_admin_document_update_rolls_back_when_audit_fails(
     monkeypatch.setattr(documents_api, "audit", _boom)
 
     with pytest.raises(RuntimeError):
-        await client.patch(f"/api/admin/documents/{document_id}",
-                           json={"title": "Новое название"}, headers=admin)
+        await client.patch(
+            f"/api/admin/documents/{document_id}", json={"title": "Новое название"}, headers=admin
+        )
 
     with get_session_factory()() as check_db:
         assert docs_repo.get_document(check_db, document_id).title == "Старое название"
@@ -167,8 +163,11 @@ async def test_session_document_update_rolls_back_when_touch_fails(
     monkeypatch.setattr(session_documents_api, "touch_session", _boom)
 
     with pytest.raises(RuntimeError):
-        await client.patch(f"/api/sessions/{session_id}/documents/{document_id}",
-                           json={"title": "Новое название"}, headers=researcher)
+        await client.patch(
+            f"/api/sessions/{session_id}/documents/{document_id}",
+            json={"title": "Новое название"},
+            headers=researcher,
+        )
 
     with get_session_factory()() as check_db:
         assert docs_repo.get_document(check_db, document_id).title == "Старое название"

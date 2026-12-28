@@ -52,6 +52,9 @@ jobs:
       - name: Линт (ruff)
         run: python -m ruff check app tests
 
+      - name: Формат (ruff format)
+        run: python -m ruff format --check app tests
+
       # Ловит ситуацию «поправили модель или эндпоинт, а openapi не
       # перегенерировали»: типы фронта собираются из того же файла, и расхождение
       # всплыло бы только на сборке фронта.

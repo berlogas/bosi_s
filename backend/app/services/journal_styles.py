@@ -25,8 +25,8 @@ CONTEXT_MARKER = "{{CONTEXT}}"
 # модель, не заставляя редактора дублировать текст в конфиге.
 _HIGHLIGHT_LABELS = ("TARGET AUDIENCE", "TONE", "AUDIENCE", "ЦЕЛЕВАЯ АУДИТОРИЯ")
 _HIGHLIGHT_RE = re.compile(
-    r"^(" + "|".join(_HIGHLIGHT_LABELS) + r")\s*:\s*(.+?)\s*$",
-    re.IGNORECASE | re.MULTILINE)
+    r"^(" + "|".join(_HIGHLIGHT_LABELS) + r")\s*:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE
+)
 
 
 @dataclass(frozen=True)
@@ -90,8 +90,10 @@ class JournalStyle:
         template = self.template_by_file(self.default_template)
         if template is None:
             return []
-        return [f"{match.group(1).upper()}: {match.group(2)}"
-                for match in _HIGHLIGHT_RE.finditer(template.prompt)]
+        return [
+            f"{match.group(1).upper()}: {match.group(2)}"
+            for match in _HIGHLIGHT_RE.finditer(template.prompt)
+        ]
 
     def description_lines(self) -> list[str]:
         """Строки описания для интерфейса: русский текст из конфига."""
@@ -123,8 +125,7 @@ def _build_style(meta: dict[str, Any]) -> JournalStyle | None:
     title = str(meta.get("title") or "").strip()
     summary = str(meta.get("summary") or "").strip()
     description = str(meta.get("description") or "").strip()
-    journals = tuple(str(name).strip() for name in meta.get("journals", [])
-                     if str(name).strip())
+    journals = tuple(str(name).strip() for name in meta.get("journals", []) if str(name).strip())
     default = str(meta.get("default_template") or "").strip()
 
     templates: list[StyleTemplate] = []
@@ -148,19 +149,31 @@ def _build_style(meta: dict[str, Any]) -> JournalStyle | None:
                     word_counts[str(section_key).strip().lower()] = max(1, int(section_value))
                 except (TypeError, ValueError):
                     continue
-        templates.append(StyleTemplate(
-            file=file_name,
-            label=str(item.get("label") or file_name).strip(),
-            sections=tuple(str(word).strip().lower()
-                           for word in item.get("sections", []) if str(word).strip()),
-            prompt=prompt,
-            path=path,
-            word_counts=word_counts))
+        templates.append(
+            StyleTemplate(
+                file=file_name,
+                label=str(item.get("label") or file_name).strip(),
+                sections=tuple(
+                    str(word).strip().lower()
+                    for word in item.get("sections", [])
+                    if str(word).strip()
+                ),
+                prompt=prompt,
+                path=path,
+                word_counts=word_counts,
+            )
+        )
     if not templates:
         return None
-    return JournalStyle(key=key, title=title, summary=summary,
-                        description=description, journals=journals,
-                        default_template=default, templates=tuple(templates))
+    return JournalStyle(
+        key=key,
+        title=title,
+        summary=summary,
+        description=description,
+        journals=journals,
+        default_template=default,
+        templates=tuple(templates),
+    )
 
 
 # Кэш стилей с инвалидацией по mtime файла styles.toml и шаблонов
@@ -182,14 +195,14 @@ def _compute_signature() -> float:
 def styles() -> tuple[JournalStyle, ...]:
     """Все группы стилей из TOML (кэш сбрасывается при правке файла)."""
     global _styles_cache, _styles_mtime
-    
+
     if not STYLES_TOML.is_file():
         return ()
-    
+
     current_signature = _compute_signature()
     if _styles_cache is not None and current_signature == _styles_mtime:
         return _styles_cache
-    
+
     _styles_cache = _load_styles_from_toml()
     _styles_mtime = current_signature
     return _styles_cache
@@ -249,16 +262,18 @@ def get_suggested_section_plan(style_key: str | None) -> list[dict[str, Any]]:
         elif clean in ("discussion", "conclusions", "conclusion"):
             kind = "discussion"
 
-        ordered_sections.append({
-            "name": section_name.strip().title(),
-            "kind": kind,
-            "order": order,
-            "word_target": int(template.word_counts.get(clean, 500)),
-            "notes": "",
-            "required": True,
-            "language": "ru",
-            "depends_on": [],
-        })
+        ordered_sections.append(
+            {
+                "name": section_name.strip().title(),
+                "kind": kind,
+                "order": order,
+                "word_target": int(template.word_counts.get(clean, 500)),
+                "notes": "",
+                "required": True,
+                "language": "ru",
+                "depends_on": [],
+            }
+        )
         order += 1
 
     return ordered_sections

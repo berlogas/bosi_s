@@ -139,9 +139,8 @@ class BackupPlan:
                 f"{_human_bytes(self.estimated_bytes)}; более старых "
                 f"копий будет удалено: "
                 f"{max(self.existing - self.keep, 0)}"
-                if self.keep else
-                f"Копия займёт около "
-                f"{_human_bytes(self.estimated_bytes)} (ротация отключена)"
+                if self.keep
+                else f"Копия займёт около {_human_bytes(self.estimated_bytes)} (ротация отключена)"
             ),
         }
 
@@ -183,15 +182,17 @@ def list_backups(settings: Settings | None = None) -> list[BackupEntry]:
     for path in _list_archive_paths(settings.resolved_backup_dir):
         stat = path.stat()
         created = datetime.fromtimestamp(stat.st_mtime, UTC).isoformat()
-        entries.append(BackupEntry(
-            name=path.name,
-            path=str(path),
-            bytes=stat.st_size,
-            created_at=created,
-            human_size=_human_bytes(stat.st_size),
-            has_sha256=path.with_name(path.name + ".sha256").exists(),
-            has_manifest=_archive_has(path, MANIFEST_NAME),
-        ))
+        entries.append(
+            BackupEntry(
+                name=path.name,
+                path=str(path),
+                bytes=stat.st_size,
+                created_at=created,
+                human_size=_human_bytes(stat.st_size),
+                has_sha256=path.with_name(path.name + ".sha256").exists(),
+                has_manifest=_archive_has(path, MANIFEST_NAME),
+            )
+        )
     return entries
 
 
@@ -220,15 +221,12 @@ def _iter_data_files(settings: Settings) -> tuple[list[Path], int]:
         root_path = Path(root)
         # каталог бэкапов внутрь data_dir архивировать нельзя — иначе копия
         # попадёт сама в себя; исключаем поддерево целиком
-        dirs[:] = [
-            d for d in dirs
-            if not (root_path == data_dir and (root_path / d) == backup_dir)
-        ]
+        dirs[:] = [d for d in dirs if not (root_path == data_dir and (root_path / d) == backup_dir)]
         for name in names:
             if root_path == data_dir and name in DB_FILE_NAMES:
-                continue          # вместо них идёт снимок
+                continue  # вместо них идёт снимок
             if name == SNAPSHOT_NAME and root_path == data_dir:
-                continue          # возможный остаток прошлого прогона
+                continue  # возможный остаток прошлого прогона
             path = root_path / name
             try:
                 files.append(path)
@@ -255,14 +253,16 @@ def plan_backup(settings: Settings | None = None) -> BackupPlan:
     estimated = (
         int(source_bytes * 0.5)
         + (db_path.stat().st_size if db_exists else 0)
-        + (1 << 20)          # запас на манифест и служебные файлы
+        + (1 << 20)  # запас на манифест и служебные файлы
     )
 
     free_bytes: int | None
     try:
-        usage = shutil.disk_usage(settings.resolved_backup_dir.parent
-                                  if not settings.resolved_backup_dir.exists()
-                                  else settings.resolved_backup_dir)
+        usage = shutil.disk_usage(
+            settings.resolved_backup_dir.parent
+            if not settings.resolved_backup_dir.exists()
+            else settings.resolved_backup_dir
+        )
         free_bytes = usage.free
     except OSError:
         free_bytes = None
@@ -346,13 +346,13 @@ def _build_manifest(settings: Settings, snapshot_taken: bool, files: int) -> dic
             present = inspect(engine).has_table
             manifest["tables"] = {
                 name: int(db.execute(select(func.count()).select_from(table)).scalar_one())
-                for name, table in tables.items() if present(name)
+                for name, table in tables.items()
+                if present(name)
             }
             if present("alembic_version"):
                 from sqlalchemy import text
 
-                row = db.execute(
-                    text("SELECT version_num FROM alembic_version LIMIT 1")).first()
+                row = db.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).first()
                 manifest["alembic_revision"] = str(row[0]) if row else None
         finally:
             db.close()
@@ -407,7 +407,8 @@ def run_backup(
         report(25, "сборка манифеста")
         manifest = _build_manifest(settings, snapshot_taken, len(files))
         (tmp / MANIFEST_NAME).write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
 
         # 3. архив: сначала пишем во временный файл и только потом переносим
         #    на место — иначе прерванный бэкап остался бы «полноценным».
@@ -423,8 +424,10 @@ def run_backup(
                     except (OSError, ValueError) as exc:
                         # один недоступный файл не должен срывать весь бэкап
                         log.warning("пропущен файл %s: %s", path, exc)
-                    report(30 + 50 * index // max(len(files), 1),
-                           f"архивирование файлов ({index}/{len(files)})")
+                    report(
+                        30 + 50 * index // max(len(files), 1),
+                        f"архивирование файлов ({index}/{len(files)})",
+                    )
             report(82, "проверка архива")
             if snapshot_taken and not _archive_has(partial, SNAPSHOT_NAME):
                 raise RuntimeError("в архив не попал снимок БД")
@@ -442,11 +445,19 @@ def run_backup(
     deleted = _prune(backup_dir, keep=keep, protect=archive)
     report(100, "готово")
 
-    entry = list_backups(settings)[0] if list_backups(settings) else BackupEntry(
-        name=name, path=str(archive), bytes=archive.stat().st_size,
-        created_at=datetime.now(UTC).isoformat(),
-        human_size=_human_bytes(archive.stat().st_size),
-        has_sha256=True, has_manifest=True)
+    entry = (
+        list_backups(settings)[0]
+        if list_backups(settings)
+        else BackupEntry(
+            name=name,
+            path=str(archive),
+            bytes=archive.stat().st_size,
+            created_at=datetime.now(UTC).isoformat(),
+            human_size=_human_bytes(archive.stat().st_size),
+            has_sha256=True,
+            has_manifest=True,
+        )
+    )
 
     log.warning("Бэкап готов: %s (%s)", archive.name, entry.human_size)
     return BackupResult(entry=entry, manifest=manifest, deleted_old=deleted)
@@ -458,7 +469,8 @@ def _write_sha256(archive: Path) -> None:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     archive.with_name(archive.name + ".sha256").write_text(
-        f"{digest.hexdigest()}  {archive.name}\n", encoding="utf-8")
+        f"{digest.hexdigest()}  {archive.name}\n", encoding="utf-8"
+    )
 
 
 def _prune(backup_dir: Path, *, keep: int, protect: Path) -> list[str]:
@@ -483,8 +495,13 @@ def _prune(backup_dir: Path, *, keep: int, protect: Path) -> list[str]:
 def delete_backup(name: str, *, settings: Settings | None = None) -> bool:
     """Удалить один архив. Имя проверяется — никаких путей извне."""
     settings = settings or get_settings()
-    if not name.startswith("boasi-") or not name.endswith(".tar.gz") \
-            or "/" in name or "\\" in name or ".." in name:
+    if (
+        not name.startswith("boasi-")
+        or not name.endswith(".tar.gz")
+        or "/" in name
+        or "\\" in name
+        or ".." in name
+    ):
         raise ValueError(f"Недопустимое имя архива: {name!r}")
     path = settings.resolved_backup_dir / name
     if not path.exists():

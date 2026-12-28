@@ -30,6 +30,7 @@ from app.db.session import get_session_factory
 # устаревшие и потребуют переиндексации.
 SCHEMA_VERSION = 1
 
+
 def _dumps(value: Any) -> bytes:
     return zlib.compress(json.dumps(value, ensure_ascii=False).encode("utf-8"), level=6)
 
@@ -52,23 +53,23 @@ class StoredDocument:
     doc: Doc | None = None
     texts: list[Text] | None = None
 
+
 class ChunkStore(Protocol):
     """Контракт хранилища чанков."""
 
-    async def save(self, collection: str, doc: Doc, texts: list[Text],
-                   settings_md5: str | None = None) -> None: ...
+    async def save(
+        self, collection: str, doc: Doc, texts: list[Text], settings_md5: str | None = None
+    ) -> None: ...
 
     async def delete(self, collection: str, dockey: str) -> bool: ...
 
     async def clear(self, collection: str) -> int: ...
 
-    async def load(self, collection: str,
-                   include_stale: bool = False) -> list[StoredDocument]: ...
+    async def load(self, collection: str, include_stale: bool = False) -> list[StoredDocument]: ...
 
-    async def list_documents(self, collection: str,
-                             with_payload: bool = False,
-                             include_stale: bool = False) \
-        -> list[StoredDocument]: ...
+    async def list_documents(
+        self, collection: str, with_payload: bool = False, include_stale: bool = False
+    ) -> list[StoredDocument]: ...
 
     async def count_chunks(self, collection: str) -> int: ...
 
@@ -82,8 +83,9 @@ class SqliteChunkStore:
     def _session(self) -> Any:
         return (self._factory or get_session_factory())()
 
-    async def save(self, collection: str, doc: Doc, texts: list[Text],
-                   settings_md5: str | None = None) -> None:
+    async def save(
+        self, collection: str, doc: Doc, texts: list[Text], settings_md5: str | None = None
+    ) -> None:
         row = DocumentChunk(
             collection=collection,
             dockey=str(doc.dockey),
@@ -108,8 +110,15 @@ class SqliteChunkStore:
                 if existing is None:
                     db.add(row)
                 else:
-                    for field in ("docname", "citation", "chunk_count", "settings_md5",
-                                  "doc_blob", "texts_blob", "updated_at"):
+                    for field in (
+                        "docname",
+                        "citation",
+                        "chunk_count",
+                        "settings_md5",
+                        "doc_blob",
+                        "texts_blob",
+                        "updated_at",
+                    ):
                         setattr(existing, field, getattr(row, field))
                 db.commit()
 
@@ -135,9 +144,9 @@ class SqliteChunkStore:
     async def clear(self, collection: str) -> int:
         def _clear() -> int:
             with self._session() as db:
-                rows = list(db.scalars(
-                    select(DocumentChunk).where(DocumentChunk.collection == collection)
-                ))
+                rows = list(
+                    db.scalars(select(DocumentChunk).where(DocumentChunk.collection == collection))
+                )
                 for row in rows:
                     db.delete(row)
                 db.commit()
@@ -145,22 +154,21 @@ class SqliteChunkStore:
 
         return await anyio.to_thread.run_sync(_clear)
 
-    async def load(self, collection: str,
-                   include_stale: bool = False) -> list[StoredDocument]:
-        return await self.list_documents(collection, with_payload=True,
-                                         include_stale=include_stale)
+    async def load(self, collection: str, include_stale: bool = False) -> list[StoredDocument]:
+        return await self.list_documents(collection, with_payload=True, include_stale=include_stale)
 
-    async def list_documents(self, collection: str,
-                             with_payload: bool = False,
-                             include_stale: bool = False) \
-        -> list[StoredDocument]:
+    async def list_documents(
+        self, collection: str, with_payload: bool = False, include_stale: bool = False
+    ) -> list[StoredDocument]:
         def _read() -> list[StoredDocument]:
             with self._session() as db:
-                rows = list(db.scalars(
-                    select(DocumentChunk)
-                    .where(DocumentChunk.collection == collection)
-                    .order_by(DocumentChunk.docname)
-                ))
+                rows = list(
+                    db.scalars(
+                        select(DocumentChunk)
+                        .where(DocumentChunk.collection == collection)
+                        .order_by(DocumentChunk.docname)
+                    )
+                )
                 result = []
                 stale_count = 0
                 for row in rows:
@@ -170,18 +178,30 @@ class SqliteChunkStore:
                     doc = Doc.model_validate(_loads(row.doc_blob)) if with_payload else None
                     texts = (
                         [Text.model_validate(item) for item in _loads(row.texts_blob)]
-                        if with_payload else None
+                        if with_payload
+                        else None
                     )
-                    result.append(StoredDocument(
-                        dockey=row.dockey, docname=row.docname, citation=row.citation,
-                        chunk_count=row.chunk_count, settings_md5=row.settings_md5,
-                        updated_at=row.updated_at, doc=doc, texts=texts,
-                    ))
+                    result.append(
+                        StoredDocument(
+                            dockey=row.dockey,
+                            docname=row.docname,
+                            citation=row.citation,
+                            chunk_count=row.chunk_count,
+                            settings_md5=row.settings_md5,
+                            updated_at=row.updated_at,
+                            doc=doc,
+                            texts=texts,
+                        )
+                    )
                 if stale_count and not include_stale:
                     import logging
+
                     logging.getLogger("boasi.services.chunk_store").warning(
                         "load: %d записей с устаревшей версией схемы (stale=%d, current=%d)",
-                        stale_count, row.schema_version, SCHEMA_VERSION)
+                        stale_count,
+                        row.schema_version,
+                        SCHEMA_VERSION,
+                    )
                 return result
 
         return await anyio.to_thread.run_sync(_read)
@@ -190,7 +210,8 @@ class SqliteChunkStore:
         def _count() -> int:
             with self._session() as db:
                 return sum(
-                    row.chunk_count for row in db.scalars(
+                    row.chunk_count
+                    for row in db.scalars(
                         select(DocumentChunk).where(DocumentChunk.collection == collection)
                     )
                 )
@@ -204,12 +225,17 @@ class MemoryChunkStore:
     def __init__(self) -> None:
         self._data: dict[str, dict[str, StoredDocument]] = {}
 
-    async def save(self, collection: str, doc: Doc, texts: list[Text],
-                   settings_md5: str | None = None) -> None:
+    async def save(
+        self, collection: str, doc: Doc, texts: list[Text], settings_md5: str | None = None
+    ) -> None:
         self._data.setdefault(collection, {})[str(doc.dockey)] = StoredDocument(
-            dockey=str(doc.dockey), docname=doc.docname, citation=doc.citation,
-            chunk_count=len(texts), settings_md5=settings_md5,
-            schema_version=SCHEMA_VERSION, updated_at=utcnow(),
+            dockey=str(doc.dockey),
+            docname=doc.docname,
+            citation=doc.citation,
+            chunk_count=len(texts),
+            settings_md5=settings_md5,
+            schema_version=SCHEMA_VERSION,
+            updated_at=utcnow(),
             doc=doc.model_copy(deep=True),
             texts=[t.model_copy(deep=True) for t in texts],
         )
@@ -221,8 +247,7 @@ class MemoryChunkStore:
         items = self._data.pop(collection, {})
         return len(items)
 
-    async def load(self, collection: str,
-                   include_stale: bool = False) -> list[StoredDocument]:
+    async def load(self, collection: str, include_stale: bool = False) -> list[StoredDocument]:
         result = []
         stale = 0
         for item in self._data.get(collection, {}).values():
@@ -232,14 +257,18 @@ class MemoryChunkStore:
             result.append(item)
         if stale:
             import logging
+
             logging.getLogger("boasi.services.chunk_store").warning(
                 "load: %d записей с устаревшей схемой (stale=%d, current=%d)",
-                stale, 0, SCHEMA_VERSION)
+                stale,
+                0,
+                SCHEMA_VERSION,
+            )
         return result
 
-    async def list_documents(self, collection: str,
-                             with_payload: bool = False,
-                             include_stale: bool = False) -> list[StoredDocument]:
+    async def list_documents(
+        self, collection: str, with_payload: bool = False, include_stale: bool = False
+    ) -> list[StoredDocument]:
         return await self.load(collection, include_stale=include_stale)
 
     async def count_chunks(self, collection: str) -> int:

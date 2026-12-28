@@ -37,8 +37,12 @@ from app.db.repositories.users import (
 def user(db):
     from app.core.security import hash_password
 
-    return create_user(db, username="ivanov", password="password-1234",
-                       hashed_password=hash_password("password-1234"))
+    return create_user(
+        db,
+        username="ivanov",
+        password="password-1234",
+        hashed_password=hash_password("password-1234"),
+    )
 
 
 @pytest.fixture
@@ -46,9 +50,14 @@ def research_session(db, user):
     return create_research_session(db, user, "Биомасса Баренцева моря")
 
 
-def _doc(db, session, dockey: str, size: int = 1024,
-         category: DocumentCategory = DocumentCategory.temp_literature,
-         path: str | None = None):
+def _doc(
+    db,
+    session,
+    dockey: str,
+    size: int = 1024,
+    category: DocumentCategory = DocumentCategory.temp_literature,
+    path: str | None = None,
+):
     """Документ сессии.
 
     Путь по умолчанию — внутри каталога сессии: только такие файлы сессия
@@ -59,10 +68,18 @@ def _doc(db, session, dockey: str, size: int = 1024,
 
         path = str(session_root(session.id) / "uploads" / f"{dockey[:8]}.pdf")
     return docs_repo.upsert_document(
-        db, dockey=dockey, docname=dockey[:8], title=f"Документ {dockey[:6]}",
-        filename=f"{dockey[:8]}.pdf", path=path,
-        size_bytes=size, category=category, visibility=DocumentVisibility.session,
-        session_id=session.id, owner_user_id=session.user_id, added_by=session.user_id,
+        db,
+        dockey=dockey,
+        docname=dockey[:8],
+        title=f"Документ {dockey[:6]}",
+        filename=f"{dockey[:8]}.pdf",
+        path=path,
+        size_bytes=size,
+        category=category,
+        visibility=DocumentVisibility.session,
+        session_id=session.id,
+        owner_user_id=session.user_id,
+        added_by=session.user_id,
     )
 
 
@@ -97,9 +114,9 @@ def test_storage_limit(db, research_session, monkeypatch) -> None:
     _doc(db, research_session, "a1", size=900 * 1024)
 
     with pytest.raises(ConflictError) as exc:
-        docs_repo.check_document_limits(db, research_session.id,
-                                        incoming_count=1,
-                                        incoming_bytes=500 * 1024)
+        docs_repo.check_document_limits(
+            db, research_session.id, incoming_count=1, incoming_bytes=500 * 1024
+        )
     assert exc.value.meta["resource"] == "storage"
     assert exc.value.meta["current"] == 900 * 1024
 
@@ -142,7 +159,8 @@ def test_list_documents_filtered_by_category(db, research_session) -> None:
     _doc(db, research_session, "d2", category=DocumentCategory.notes)
 
     only_data = docs_repo.list_documents(
-        db, session_id=research_session.id, category=DocumentCategory.project_data)
+        db, session_id=research_session.id, category=DocumentCategory.project_data
+    )
     assert [d.dockey for d in only_data] == ["d1"]
 
 
@@ -150,8 +168,12 @@ def test_document_tags_and_category_update(db, research_session) -> None:
     document = _doc(db, research_session, "d1")
 
     updated = docs_repo.update_document(
-        db, document.id, category=DocumentCategory.project_draft,
-        tags=[" биомасса ", "Баренцево"], title="Черновик раздела")
+        db,
+        document.id,
+        category=DocumentCategory.project_draft,
+        tags=[" биомасса ", "Баренцево"],
+        title="Черновик раздела",
+    )
 
     assert updated.category is DocumentCategory.project_draft
     assert updated.tags == ["биомасса", "Баренцево"]
@@ -162,8 +184,7 @@ def test_delete_document_row_returns_bool(db, research_session) -> None:
     document = _doc(db, research_session, "d1")
     assert docs_repo.delete_document_row(db, document.id) is True
     assert docs_repo.delete_document_row(db, document.id) is False
-    assert docs_repo.find_document(db, session_id=research_session.id,
-                                   dockey="d1") is None
+    assert docs_repo.find_document(db, session_id=research_session.id, dockey="d1") is None
 
 
 def test_documents_summary_by_category(db, research_session) -> None:
@@ -186,9 +207,14 @@ def test_document_links_lifecycle(db, research_session) -> None:
     db.commit()
 
     link = docs_repo.link_document(
-        db, document_id=document.id, session_id=research_session.id,
-        project_id=project.id, role=ProjectDocRole.reference,
-        relation=RelationType.supports, note="данные согласуются")
+        db,
+        document_id=document.id,
+        session_id=research_session.id,
+        project_id=project.id,
+        role=ProjectDocRole.reference,
+        relation=RelationType.supports,
+        note="данные согласуются",
+    )
 
     assert link.id in {i.id for i in docs_repo.list_links(db, session_id=research_session.id)}
     assert link.relation is RelationType.supports
@@ -196,8 +222,12 @@ def test_document_links_lifecycle(db, research_session) -> None:
 
     # повторный вызов с теми же ключами обновляет, а не дублирует
     again = docs_repo.link_document(
-        db, document_id=document.id, session_id=research_session.id,
-        project_id=project.id, note="уточнено")
+        db,
+        document_id=document.id,
+        session_id=research_session.id,
+        project_id=project.id,
+        note="уточнено",
+    )
     assert again.id == link.id
     assert len(docs_repo.list_links(db, session_id=research_session.id)) == 1
     assert again.note == "уточнено"
@@ -208,8 +238,7 @@ def test_document_links_lifecycle(db, research_session) -> None:
 
 def test_links_are_removed_with_document(db, research_session) -> None:
     document = _doc(db, research_session, "d1")
-    docs_repo.link_document(db, document_id=document.id,
-                            session_id=research_session.id)
+    docs_repo.link_document(db, document_id=document.id, session_id=research_session.id)
     db.commit()
 
     docs_repo.delete_document_row(db, document.id)
@@ -222,9 +251,12 @@ def test_save_state_merges_snapshot_and_extends_ttl(db, research_session) -> Non
     db.commit()
 
     sessions_repo.save_state(
-        db, research_session,
+        db,
+        research_session,
         snapshot={"tab": "documents", "chat_scroll": 42},
-        action_type="session.state", action_label="Вкладка документов")
+        action_type="session.state",
+        action_label="Вкладка документов",
+    )
 
     assert research_session.state_snapshot["tab"] == "documents"
     assert research_session.state_snapshot["chat_scroll"] == 42
@@ -258,8 +290,7 @@ def test_save_state_without_payload_does_nothing(db, research_session) -> None:
 
 
 def test_state_snapshot_hides_meta_field(db, research_session) -> None:
-    sessions_repo.save_state(db, research_session,
-                             snapshot={"active_project": "p1"})
+    sessions_repo.save_state(db, research_session, snapshot={"active_project": "p1"})
     assert sessions_repo.state_snapshot(research_session) == {"active_project": "p1"}
     assert sessions_repo.state_saved_at(research_session)
 
@@ -329,8 +360,9 @@ def test_purge_expired_archives_marks_purged(db, research_session, user) -> None
     assert research_session.purged_at is not None
     assert research_session.purged_at >= utcnow() - timedelta(seconds=1)
     # purged-сессия исчезает из выдачи и больше не доступна
-    assert all(s.id != research_session.id
-               for s in list_user_sessions(db, research_session.user_id))
+    assert all(
+        s.id != research_session.id for s in list_user_sessions(db, research_session.user_id)
+    )
     with pytest.raises(NotFoundError):
         get_owned_session(db, research_session.id, user)
 
@@ -373,8 +405,14 @@ def test_hard_delete_removes_session_and_children(db, research_session) -> None:
     from app.core.safety import session_root
 
     _doc(db, research_session, "d1")
-    db.add(Message(user_id=research_session.user_id, session_id=research_session.id,
-                   role="user", content="Вопрос про биомассу"))
+    db.add(
+        Message(
+            user_id=research_session.user_id,
+            session_id=research_session.id,
+            role="user",
+            content="Вопрос про биомассу",
+        )
+    )
     db.commit()
 
     info = sessions_repo.hard_delete_session(db, research_session)
@@ -404,11 +442,19 @@ def test_session_summary_counts_everything(db, research_session, monkeypatch) ->
     _doc(db, research_session, "d1", size=100)
     _doc(db, research_session, "d2", size=200, category=DocumentCategory.project_data)
     db.add(Project(session_id=research_session.id, title="P"))
-    db.add(Message(user_id=research_session.user_id, session_id=research_session.id,
-                   role="user", content="Q"))
-    docs_repo.link_document(db, document_id=docs_repo.find_document(
-        db, session_id=research_session.id, dockey="d1").id,
-        session_id=research_session.id)
+    db.add(
+        Message(
+            user_id=research_session.user_id,
+            session_id=research_session.id,
+            role="user",
+            content="Q",
+        )
+    )
+    docs_repo.link_document(
+        db,
+        document_id=docs_repo.find_document(db, session_id=research_session.id, dockey="d1").id,
+        session_id=research_session.id,
+    )
     db.commit()
 
     summary = sessions_repo.session_summary(db, research_session)

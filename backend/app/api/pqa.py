@@ -40,8 +40,9 @@ async def reindex_index(
     }
 
 
-@router.get("/citation-report", response_model=CitationReportOut | None,
-            status_code=status.HTTP_200_OK)
+@router.get(
+    "/citation-report", response_model=CitationReportOut | None, status_code=status.HTTP_200_OK
+)
 async def citation_report() -> CitationReportOut | None:
     """Отчёт о цитировании последнего ответа чата.
 

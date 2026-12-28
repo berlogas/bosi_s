@@ -61,8 +61,12 @@ DATE_RE = re.compile(r"\b(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])\b")
 STATION_RE = re.compile(r"\b[A-Z]{2,6}-\d+\b")
 # Список литературы сам по себе ссылками и цитироваться не должен.
 BIBLIOGRAPHY_SECTIONS = {
-    "references", "reference", "bibliography", "sources",
-    "список литературы", "литература",
+    "references",
+    "reference",
+    "bibliography",
+    "sources",
+    "список литературы",
+    "литература",
 }
 
 
@@ -71,16 +75,22 @@ BIBLIOGRAPHY_SECTIONS = {
 class DraftGap:
     """Конкретный пробел в черновике — то, что нужно закрыть."""
 
-    kind: str            # missing_citation | uncited_number | weak_claim | missing_section
-    severity: str        # high | medium | low
-    where: str           # раздел
+    kind: str  # missing_citation | uncited_number | weak_claim | missing_section
+    severity: str  # high | medium | low
+    where: str  # раздел
     line: int | None = None
     excerpt: str = ""
     hint: str = ""
 
     def to_dict(self) -> dict[str, Any]:
-        return {"kind": self.kind, "severity": self.severity, "where": self.where,
-                "line": self.line, "excerpt": self.excerpt, "hint": self.hint}
+        return {
+            "kind": self.kind,
+            "severity": self.severity,
+            "where": self.where,
+            "line": self.line,
+            "excerpt": self.excerpt,
+            "hint": self.hint,
+        }
 
 
 @dataclass
@@ -163,10 +173,16 @@ def find_citation_gaps(text: str, *, where: str = "черновик") -> list[Dr
             severity, kind = "medium", "uncited_number"
         else:
             severity, kind = "medium", "weak_claim"
-        gaps.append(DraftGap(
-            kind=kind, severity=severity, where=where, line=line_no,
-            excerpt=sentence[:200],
-            hint="Добавьте ссылку [n] на источник этого утверждения."))
+        gaps.append(
+            DraftGap(
+                kind=kind,
+                severity=severity,
+                where=where,
+                line=line_no,
+                excerpt=sentence[:200],
+                hint="Добавьте ссылку [n] на источник этого утверждения.",
+            )
+        )
     return gaps
 
 
@@ -190,23 +206,34 @@ def find_structure_gaps(sections: Sequence[dict[str, Any]]) -> list[DraftGap]:
             continue
         if canonical_section(str(section.get("name") or "")) in written:
             continue
-        gaps.append(DraftGap(
-            kind="missing_section", severity="high", where=section["name"],
-            excerpt="",
-            hint=f"Раздел «{section_title(section['name'])}» не написан."))
+        gaps.append(
+            DraftGap(
+                kind="missing_section",
+                severity="high",
+                where=section["name"],
+                excerpt="",
+                hint=f"Раздел «{section_title(section['name'])}» не написан.",
+            )
+        )
     return gaps
 
 
 def find_methodology_gaps(text: str, *, where: str = "черновик") -> list[DraftGap]:
     """Есть результаты, но не описана методика — классический пробел."""
     lowered = (text or "").lower()
-    has_results = any(word in lowered for word in
-                      ("результат", "наблюден", "измерен", "получен"))
+    has_results = any(word in lowered for word in ("результат", "наблюден", "измерен", "получен"))
     if not has_results or METHODOLOGY_HINT_RE.search(lowered):
         return []
-    return [DraftGap(
-        kind="weak_claim", severity="high", where=where, line=None,
-        excerpt="", hint="Результаты описаны без указания методики их получения.")]
+    return [
+        DraftGap(
+            kind="weak_claim",
+            severity="high",
+            where=where,
+            line=None,
+            excerpt="",
+            hint="Результаты описаны без указания методики их получения.",
+        )
+    ]
 
 
 def analyze_draft(sections: Sequence[dict[str, Any]]) -> DraftAnalysis:
@@ -214,16 +241,16 @@ def analyze_draft(sections: Sequence[dict[str, Any]]) -> DraftAnalysis:
     normalized = normalize_sections(sections)
     analysis = DraftAnalysis(
         sections_total=len(normalized),
-        sections_written=sum(1 for s in normalized
-                            if (s.get("content_md") or "").strip()),
+        sections_written=sum(1 for s in normalized if (s.get("content_md") or "").strip()),
     )
     for section in normalized:
         content = section.get("content_md") or ""
         if not content.strip():
             continue
         analysis.words += len(content.split())
-        analysis.citations_found = sorted(set(analysis.citations_found)
-                                          | set(parse_citations(content)))
+        analysis.citations_found = sorted(
+            set(analysis.citations_found) | set(parse_citations(content))
+        )
         name = section["name"]
         # Список литературы сам не цитируется; «свои» разделы (Methods) по
         # тому же правилу, что и генерация, не обязаны ссылаться на источники.
@@ -233,22 +260,27 @@ def analyze_draft(sections: Sequence[dict[str, Any]]) -> DraftAnalysis:
             analysis.gaps.extend(find_citation_gaps(content, where=name))
         analysis.gaps.extend(find_methodology_gaps(content, where=name))
     analysis.gaps.extend(find_structure_gaps(normalized))
-    analysis.gaps.sort(key=lambda g: ({"high": 0, "medium": 1, "low": 2}[g.severity],
-                                      g.where, g.line or 0))
+    analysis.gaps.sort(
+        key=lambda g: ({"high": 0, "medium": 1, "low": 2}[g.severity], g.where, g.line or 0)
+    )
     return analysis
 
 
 def render_gaps(analysis: DraftAnalysis, limit: int = 20) -> str:
     """Текст разбора для показа пользователю и для подсказки модели."""
     if not analysis.has_gaps:
-        return ("Пробелов не найдено: все обязательные разделы написаны, "
-                "утверждения с числами подкреплены ссылками.")
-    lines = [f"Найдено пробелов: {len(analysis.gaps)} "
-             f"(критичных {analysis.by_severity['high']}, "
-             f"средних {analysis.by_severity['medium']}).", ""]
+        return (
+            "Пробелов не найдено: все обязательные разделы написаны, "
+            "утверждения с числами подкреплены ссылками."
+        )
+    lines = [
+        f"Найдено пробелов: {len(analysis.gaps)} "
+        f"(критичных {analysis.by_severity['high']}, "
+        f"средних {analysis.by_severity['medium']}).",
+        "",
+    ]
     for gap in analysis.gaps[:limit]:
-        location = section_title(gap.where) + (
-            f", строка {gap.line}" if gap.line else "")
+        location = section_title(gap.where) + (f", строка {gap.line}" if gap.line else "")
         lines.append(f"- [{gap.severity}] {location}: {gap.hint}")
         if gap.excerpt:
             lines.append(f"    «{gap.excerpt}»")
@@ -269,10 +301,14 @@ def journal_rules(style: str | None, task: str) -> str:
     return apply_style(style, f"ЗАДАЧА РАЗДЕЛА:\n{task}" if task else "") + "\n"
 
 
-def literature_review_prompt(topic: str, sources: Sequence[dict[str, Any]],
-                             *, word_target: int = 1200,
-                             style: str | None = None,
-                             language: str = "ru") -> str:
+def literature_review_prompt(
+    topic: str,
+    sources: Sequence[dict[str, Any]],
+    *,
+    word_target: int = 1200,
+    style: str | None = None,
+    language: str = "ru",
+) -> str:
     """Обзор литературы: сгруппируй источники, а не перечисли их по одному."""
     lang = "русском" if language == "ru" else "английском"
     return (
@@ -285,17 +321,22 @@ def literature_review_prompt(topic: str, sources: Sequence[dict[str, Any]],
         "4. Не выдумывай источники и не ссылайся на номера вне списка.\n"
         "5. Укажи, какие вопросы остаются нерешёнными.\n"
         f"6. Объём: примерно {word_target} слов.\n\n"
-        + journal_rules(style, topic) + "\n"
+        + journal_rules(style, topic)
+        + "\n"
         + f"ИСТОЧНИКИ ({len(sources)}):\n{_sources_block(sources)}\n\n"
         "ОБЗОР ЛИТЕРАТУРЫ:\n"
     )
 
 
-def data_comparison_prompt(question: str, summaries: Sequence[DataSummary],
-                           sources: Sequence[dict[str, Any]],
-                           *, word_target: int = 800,
-                           style: str | None = None,
-                           language: str = "ru") -> str:
+def data_comparison_prompt(
+    question: str,
+    summaries: Sequence[DataSummary],
+    sources: Sequence[dict[str, Any]],
+    *,
+    word_target: int = 800,
+    style: str | None = None,
+    language: str = "ru",
+) -> str:
     """Сверка своих чисел с литературой: числа уже посчитаны, модель их трактует."""
     lang = "русском" if language == "ru" else "английском"
     data_block = "\n\n".join(s.render() for s in summaries) or "Сводка данных недоступна."
@@ -308,19 +349,23 @@ def data_comparison_prompt(question: str, summaries: Sequence[DataSummary],
         "3. Отдельно укажи, где ваши данные согласуются с источниками, а где "
         "расходятся, и объясни возможную причину расхождения.\n"
         "4. Если сравнивать нечего — прямо скажи это, не выдумывай выводы.\n"
-        f"5. Объём: примерно {word_target} слов.\n\n"
-        + journal_rules(style, question) + "\n"
+        f"5. Объём: примерно {word_target} слов.\n\n" + journal_rules(style, question) + "\n"
         f"СВОИ ДАННЫЕ (сводка посчитана программно):\n{data_block}\n\n"
         f"ИСТОЧНИКИ ЛИТЕРАТУРЫ ({len(sources)}):\n{_sources_block(sources)}\n\n"
         "СРАВНЕНИЕ:\n"
     )
 
 
-def discussion_prompt(topic: str, written: str, summaries: Sequence[DataSummary],
-                      sources: Sequence[dict[str, Any]], *,
-                      word_target: int = 900,
-                      style: str | None = None,
-                      language: str = "ru") -> str:
+def discussion_prompt(
+    topic: str,
+    written: str,
+    summaries: Sequence[DataSummary],
+    sources: Sequence[dict[str, Any]],
+    *,
+    word_target: int = 900,
+    style: str | None = None,
+    language: str = "ru",
+) -> str:
     """Обсуждение результатов: наши числа против литературы.
 
     В отличие от `data_comparison` обсуждение получает уже написанные
@@ -343,8 +388,7 @@ def discussion_prompt(topic: str, written: str, summaries: Sequence[DataSummary]
         "если причину из источников вывести нельзя, скажи это прямо.\n"
         "5. Не повторяй числа из раздела Results списком — обсуждай их.\n"
         "6. Заверши ограничениями работы и тем, что стоит сделать дальше.\n"
-        f"7. Объём: примерно {word_target} слов.\n\n"
-        + journal_rules(style, topic) + "\n"
+        f"7. Объём: примерно {word_target} слов.\n\n" + journal_rules(style, topic) + "\n"
         "СВОИ ДАННЫЕ (сводка посчитана программно):\n"
         f"{data_block or 'Сводка данных недоступна.'}\n\n"
         f"УЖЕ НАПИСАННЫЕ РАЗДЕЛЫ:\n{written or '—'}\n\n"
@@ -353,8 +397,7 @@ def discussion_prompt(topic: str, written: str, summaries: Sequence[DataSummary]
     )
 
 
-def written_sections(sections: Sequence[dict[str, Any]], *,
-                      limit: int = 2400) -> str:
+def written_sections(sections: Sequence[dict[str, Any]], *, limit: int = 2400) -> str:
     """Компактная сводка уже написанных разделов — вход для обсуждения."""
     blocks: list[str] = []
     used = 0
@@ -373,10 +416,14 @@ def written_sections(sections: Sequence[dict[str, Any]], *,
     return "\n\n".join(blocks)
 
 
-def gap_analysis_prompt(topic: str, coverage: str,
-                        sources: Sequence[dict[str, Any]], *,
-                        style: str | None = None,
-                        language: str = "ru") -> str:
+def gap_analysis_prompt(
+    topic: str,
+    coverage: str,
+    sources: Sequence[dict[str, Any]],
+    *,
+    style: str | None = None,
+    language: str = "ru",
+) -> str:
     """Поиск пробелов в литературе: что изучали, а что нет."""
     lang = "русском" if language == "ru" else "английском"
     return (
@@ -386,8 +433,7 @@ def gap_analysis_prompt(topic: str, coverage: str,
         "1. Сравни список покрытых тем с тем, что обычно требуется в работе.\n"
         "2. Каждый вывод о недостающей работе опирай на источник [n] или "
         "явно помечай как «не найдено в источниках».\n"
-        "3. Не выдумывай несуществующие исследования.\n\n"
-        + journal_rules(style, topic) + "\n"
+        "3. Не выдумывай несуществующие исследования.\n\n" + journal_rules(style, topic) + "\n"
         f"ЧТО УЖЕ ИЗУЧЕНО (по найденным источникам):\n{coverage or '—'}\n\n"
         f"ИСТОЧНИКИ ({len(sources)}):\n{_sources_block(sources)}\n\n"
         "ПРОБЕЛЫ В ЛИТЕРАТУРЕ:\n"
@@ -406,10 +452,14 @@ def coverage_line(sources: Sequence[dict[str, Any]]) -> str:
     )
 
 
-def report_prompt(template: str, sources: Sequence[dict[str, Any]],
-                  *, question: str = "",
-                  style: str | None = None,
-                  language: str = "ru") -> str:
+def report_prompt(
+    template: str,
+    sources: Sequence[dict[str, Any]],
+    *,
+    question: str = "",
+    style: str | None = None,
+    language: str = "ru",
+) -> str:
     """Отчёт по готовому шаблону: структуру задаёт шаблон, факты — источники."""
     lang = "русском" if language == "ru" else "английском"
     return (
@@ -419,7 +469,8 @@ def report_prompt(template: str, sources: Sequence[dict[str, Any]],
         "1. Сохрани заголовки и структуру шаблона.\n"
         "2. Каждое утверждение подкрепляй ссылкой [n].\n"
         "3. Не выдумывай данных; если данных нет — напиши «н/д».\n\n"
-        + journal_rules(style, question) + "\n"
+        + journal_rules(style, question)
+        + "\n"
         + (f"ТЕМА ОТЧЁТА: {question}\n\n" if question else "")
         + f"ИСТОЧНИКИ ({len(sources)}):\n{_sources_block(sources)}\n\n"
         f"ШАБЛОН:\n{template}\n\n"

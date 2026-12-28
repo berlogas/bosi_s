@@ -28,8 +28,7 @@ log = logging.getLogger("boasi.core.safety")
 def session_import_roots(session_id: str) -> list[Path]:
     """Корни, из которых исследователь может импортировать документ сессии."""
     settings = get_settings()
-    return [settings.sessions_dir / session_id,
-            settings.documents_dir]
+    return [settings.sessions_dir / session_id, settings.documents_dir]
 
 
 def session_root(session_id: str) -> Path:
@@ -62,8 +61,7 @@ def _within(path: Path, roots: Sequence[Path]) -> Path | None:
     return None
 
 
-def resolve_import_path(raw: str | Path, roots: Iterable[Path], *,
-                        must_exist: bool = True) -> Path:
+def resolve_import_path(raw: str | Path, roots: Iterable[Path], *, must_exist: bool = True) -> Path:
     """Проверить путь и вернуть абсолютный, либо бросить `ForbiddenError`."""
     text = str(raw or "").strip()
     if not text:
@@ -108,14 +106,12 @@ def resolve_import_path(raw: str | Path, roots: Iterable[Path], *,
 
     # Если ни один корень не подошёл, возвращаем ошибку
     raise ForbiddenError(
-        f"Путь вне разрешённых каталогов: {text}. "
-        f"Разрешено: {', '.join(str(r) for r in roots)}",
+        f"Путь вне разрешённых каталогов: {text}. Разрешено: {', '.join(str(r) for r in roots)}",
         meta={"path": text},
     )
 
 
-def validate_session_import(session_id: str, raw: str | Path,
-                            *, must_exist: bool = True) -> Path:
+def validate_session_import(session_id: str, raw: str | Path, *, must_exist: bool = True) -> Path:
     """Основная проверка для документов сессии."""
     settings = get_settings()
     if settings.allow_external_import_paths:

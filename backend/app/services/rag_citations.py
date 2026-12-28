@@ -65,7 +65,7 @@ def strip_question_header(text: str, question: str) -> str:
     first = lines[0].strip()
     if not first.startswith("Question:"):
         return text
-    echoed = first[len("Question:"):].strip()
+    echoed = first[len("Question:") :].strip()
     if echoed != question.strip():
         return text
     rest = lines[1:]
@@ -108,7 +108,7 @@ def strip_references_block(text: str) -> str:
     for heading in ("References", "Ссылки"):
         match = re.search(rf"(?m)^{heading}\s*$", text)
         if match and match.start() > 0:
-            return text[:match.start()].rstrip() + "\n"
+            return text[: match.start()].rstrip() + "\n"
     return text
 
 

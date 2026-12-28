@@ -29,8 +29,7 @@ async def researcher(client, researcher_user):
 
 @pytest.fixture
 async def session_id(client, researcher):
-    response = await client.post("/api/sessions", json={"title": "Сессия"},
-                                 headers=researcher)
+    response = await client.post("/api/sessions", json={"title": "Сессия"}, headers=researcher)
     assert response.status_code == 201, response.text
     return response.json()["id"]
 
@@ -44,7 +43,8 @@ def paper(stub_registry):
     path.write_text(
         "# Биомасса водорослей\n\n"
         "Биомасса измеряется методом GF/F — отношением сухого вещества к сырому.\n",
-        encoding="utf-8")
+        encoding="utf-8",
+    )
     return path
 
 
@@ -53,8 +53,12 @@ def user(db):
     from app.core.security import hash_password
     from app.db.repositories.users import create_user
 
-    return create_user(db, username="ivanov", password="password-1234",
-                       hashed_password=hash_password("password-1234"))
+    return create_user(
+        db,
+        username="ivanov",
+        password="password-1234",
+        hashed_password=hash_password("password-1234"),
+    )
 
 
 @pytest.fixture
@@ -104,21 +108,29 @@ def test_remove_session_files_spares_foreign_files(stub_registry, session) -> No
 
 
 # --------------------------------------------------------------------------- purge
-async def test_purge_session_artifacts_clears_files_and_chunks(stub_registry,
-                                                               db, user,
-                                                               session) -> None:
+async def test_purge_session_artifacts_clears_files_and_chunks(
+    stub_registry, db, user, session
+) -> None:
     session_dir = stub_registry.app.sessions_dir / session.id / "uploads"
     session_dir.mkdir(parents=True, exist_ok=True)
     stored = session_dir / "paper.md"
     stored.write_text("# Статья\n\nХлорофилл 1.85.\n", encoding="utf-8")
 
-    upsert_document(db, dockey="d1", docname="paper", title="Статья",
-                    filename="paper.md", path=str(stored), size_bytes=10,
-                    category=DocumentCategory.temp_literature,
-                    visibility=DocumentVisibility.session, session_id=session.id,
-                    owner_user_id=user.id, added_by=user.id)
-    await stub_registry.session_service(session.id).add_file(stored,
-                                                             session_id=session.id)
+    upsert_document(
+        db,
+        dockey="d1",
+        docname="paper",
+        title="Статья",
+        filename="paper.md",
+        path=str(stored),
+        size_bytes=10,
+        category=DocumentCategory.temp_literature,
+        visibility=DocumentVisibility.session,
+        session_id=session.id,
+        owner_user_id=user.id,
+        added_by=user.id,
+    )
+    await stub_registry.session_service(session.id).add_file(stored, session_id=session.id)
 
     cleaned = await purge_session_artifacts(session.id, [str(stored)])
 
@@ -134,9 +146,9 @@ async def test_purge_session_artifacts_clears_files_and_chunks(stub_registry,
     assert await stub_registry.store.list_documents(collection) == []
 
 
-async def test_purge_session_artifacts_keeps_foreign_files(stub_registry,
-                                                            db, user,
-                                                            session) -> None:
+async def test_purge_session_artifacts_keeps_foreign_files(
+    stub_registry, db, user, session
+) -> None:
     """Полный сценарий: файл общей базы в сессии → purge → файл уцелел.
 
     Идём через репозиторий (`session_document_paths`), а не напрямую: именно
@@ -149,31 +161,40 @@ async def test_purge_session_artifacts_keeps_foreign_files(stub_registry,
     foreign = library / "global.md"
     foreign.write_text("общая база", encoding="utf-8")
 
-    upsert_document(db, dockey="g1", docname="global", title="Общий",
-                    filename="global.md", path=str(foreign), size_bytes=10,
-                    category=DocumentCategory.temp_literature,
-                    visibility=DocumentVisibility.session, session_id=session.id,
-                    owner_user_id=user.id, added_by=user.id)
+    upsert_document(
+        db,
+        dockey="g1",
+        docname="global",
+        title="Общий",
+        filename="global.md",
+        path=str(foreign),
+        size_bytes=10,
+        category=DocumentCategory.temp_literature,
+        visibility=DocumentVisibility.session,
+        session_id=session.id,
+        owner_user_id=user.id,
+        added_by=user.id,
+    )
 
     # Репозиторий отдаёт для удаления только файлы сессии.
     assert session_document_paths(db, session.id) == []
 
-    cleaned = await purge_session_artifacts(
-        session.id, session_document_paths(db, session.id))
+    cleaned = await purge_session_artifacts(session.id, session_document_paths(db, session.id))
 
     assert cleaned["files_removed"] == 0
     assert foreign.exists(), "файл глобальной базы нельзя удалять вместе с сессией"
 
 
 # --------------------------------------------------------------------------- API
-async def test_delete_session_removes_files_and_chunks(client, stub_registry,
-                                                        researcher, session_id,
-                                                        paper) -> None:
+async def test_delete_session_removes_files_and_chunks(
+    client, stub_registry, researcher, session_id, paper
+) -> None:
     """Явное удаление сессии чистит файлы и чанки, а не только записи БД."""
     response = await client.post(
         f"/api/sessions/{session_id}/documents/path",
         json={"path": str(paper), "category": "project_data"},
-        headers=researcher)
+        headers=researcher,
+    )
     assert response.status_code == 200, response.text
 
     stored = stub_registry.app.sessions_dir / session_id / "uploads"

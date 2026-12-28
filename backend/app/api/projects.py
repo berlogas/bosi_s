@@ -72,13 +72,16 @@ from app.services.section_labels import section_title
 
 log = logging.getLogger("boasi.api.projects")
 
-router = APIRouter(prefix="/api/sessions", tags=["projects"],
-                   dependencies=[Depends(require_researcher)])
+router = APIRouter(
+    prefix="/api/sessions", tags=["projects"], dependencies=[Depends(require_researcher)]
+)
 
 
 def _meta(request: Request) -> dict[str, str | None]:
-    return {"ip": request.client.host if request.client else None,
-            "user_agent": request.headers.get("user-agent")}
+    return {
+        "ip": request.client.host if request.client else None,
+        "user_agent": request.headers.get("user-agent"),
+    }
 
 
 def _out(project: Project) -> ProjectOut:
@@ -92,30 +95,39 @@ def _owned(db: Session, project_id: str, session_id: str, user: User) -> Project
 
 # --------------------------------------------------------------------------- CRUD
 @router.get("/{session_id}/projects", response_model=list[ProjectOut])
-def list_projects(session_id: str, user: User = Depends(get_current_user),
-                  db: Session = Depends(get_db)) -> list[ProjectOut]:
+def list_projects(
+    session_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> list[ProjectOut]:
     get_owned_session(db, session_id, user)
     # Порядок, заданный перетаскиванием, — основной. Внутри одинакового
     # порядка (старые проекты без order) сохраняем прежнюю сортировку
     # по дате изменения.
     projects = db.scalars(
-        select(Project).where(Project.session_id == session_id)
-        .order_by(Project.order.asc(), Project.updated_at.desc()))
+        select(Project)
+        .where(Project.session_id == session_id)
+        .order_by(Project.order.asc(), Project.updated_at.desc())
+    )
     return [_out(p) for p in projects]
 
 
-@router.post("/{session_id}/projects", response_model=ProjectOut,
-             status_code=status.HTTP_201_CREATED)
-def create_project(session_id: str, payload: ProjectCreate, request: Request,
-                   user: User = Depends(get_current_user),
-                   db: Session = Depends(get_db)) -> ProjectOut:
+@router.post(
+    "/{session_id}/projects", response_model=ProjectOut, status_code=status.HTTP_201_CREATED
+)
+def create_project(
+    session_id: str,
+    payload: ProjectCreate,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
     session = get_owned_session(db, session_id, user)
     docs_repo.check_project_limit(db, session.id)
 
     # Новый проект уходит в конец списка: пользователь перетаскивает проекты
     # мышью, и свежий не должен перепрыгивать уже размещённые.
-    max_order = db.scalar(
-        select(func.max(Project.order)).where(Project.session_id == session.id)) or 0
+    max_order = (
+        db.scalar(select(func.max(Project.order)).where(Project.session_id == session.id)) or 0
+    )
 
     project = Project(
         session_id=session.id,
@@ -134,25 +146,44 @@ def create_project(session_id: str, payload: ProjectCreate, request: Request,
         ProjectService().set_section_plans(db, project, payload.sections)
         db.refresh(project)
 
-        touch_session(db, session, action_type="project.create",
-                      action_label=f"Проект: {project.title}",
-                      snapshot={"tab": "projects", "active_project": project.id})
-        audit(db, action="project.create", actor=user, target_type="project",
-              target_id=project.id, **_meta(request), title=project.title)
+        touch_session(
+            db,
+            session,
+            action_type="project.create",
+            action_label=f"Проект: {project.title}",
+            snapshot={"tab": "projects", "active_project": project.id},
+        )
+        audit(
+            db,
+            action="project.create",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            title=project.title,
+        )
     return _out(project)
 
 
 @router.get("/{session_id}/projects/{project_id}", response_model=ProjectOut)
-def get_project(session_id: str, project_id: str,
-                user: User = Depends(get_current_user),
-                db: Session = Depends(get_db)) -> ProjectOut:
+def get_project(
+    session_id: str,
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
     return _out(_owned(db, project_id, session_id, user))
 
 
 @router.patch("/{session_id}/projects/{project_id}", response_model=ProjectOut)
-def patch_project(session_id: str, project_id: str, payload: ProjectPatch,
-                  request: Request, user: User = Depends(get_current_user),
-                  db: Session = Depends(get_db)) -> ProjectOut:
+def patch_project(
+    session_id: str,
+    project_id: str,
+    payload: ProjectPatch,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectOut:
     project = _owned(db, project_id, session_id, user)
     changed: list[str] = []
     with atomic(db):
@@ -181,57 +212,85 @@ def patch_project(session_id: str, project_id: str, payload: ProjectPatch,
         db.commit()
         db.refresh(project)
         if changed:
-            audit(db, action="project.update", actor=user, target_type="project",
-                  target_id=project.id, **_meta(request), fields=changed)
+            audit(
+                db,
+                action="project.update",
+                actor=user,
+                target_type="project",
+                target_id=project.id,
+                **_meta(request),
+                fields=changed,
+            )
     return _out(project)
 
 
-@router.delete("/{session_id}/projects/{project_id}",
-               status_code=status.HTTP_204_NO_CONTENT)
-def delete_project(session_id: str, project_id: str, request: Request,
-                   user: User = Depends(get_current_user),
-                   db: Session = Depends(get_db)) -> None:
+@router.delete("/{session_id}/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project(
+    session_id: str,
+    project_id: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
     project = _owned(db, project_id, session_id, user)
     title = project.title
     with atomic(db):
         db.delete(project)
         db.commit()
-        audit(db, action="project.delete", actor=user, target_type="project",
-              target_id=project_id, **_meta(request), title=title)
+        audit(
+            db,
+            action="project.delete",
+            actor=user,
+            target_type="project",
+            target_id=project_id,
+            **_meta(request),
+            title=title,
+        )
 
 
 # --------------------------------------------------------------------------- разделы
-@router.get("/{session_id}/projects/{project_id}/sections",
-            response_model=list[ProjectSectionOut])
-def list_sections(session_id: str, project_id: str,
-                  user: User = Depends(get_current_user),
-                  db: Session = Depends(get_db)) -> list[ProjectSectionOut]:
+@router.get("/{session_id}/projects/{project_id}/sections", response_model=list[ProjectSectionOut])
+def list_sections(
+    session_id: str,
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[ProjectSectionOut]:
     project = _owned(db, project_id, session_id, user)
     # Разделы — из новой модели (планы и их текущие версии).
     sections = project_sections(project)
     return [
-        ProjectSectionOut(**s, words=len((s.get("content_md") or "").split()),
-                          written=bool((s.get("content_md") or "").strip()))
+        ProjectSectionOut(
+            **s,
+            words=len((s.get("content_md") or "").split()),
+            written=bool((s.get("content_md") or "").strip()),
+        )
         for s in sections
     ]
 
 
-@router.put("/{session_id}/projects/{project_id}/sections/{name}",
-            response_model=ProjectSectionOut)
-def update_section(session_id: str, project_id: str, name: str,
-                   payload: ProjectSectionUpdate, request: Request,
-                   user: User = Depends(get_current_user),
-                   db: Session = Depends(get_db)) -> ProjectSectionOut:
+@router.put("/{session_id}/projects/{project_id}/sections/{name}", response_model=ProjectSectionOut)
+def update_section(
+    session_id: str,
+    project_id: str,
+    name: str,
+    payload: ProjectSectionUpdate,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectSectionOut:
     """Ручная правка раздела (в т.ч. вставка своего черновика)."""
     project = _owned(db, project_id, session_id, user)
     plan = next(
-        (candidate for candidate in project.section_plans
-         if candidate.name.lower() == name.lower()),
+        (
+            candidate
+            for candidate in project.section_plans
+            if candidate.name.lower() == name.lower()
+        ),
         None,
     )
     if plan is None:
-        raise NotFoundError(
-            f"Раздел «{section_title(name)}» не найден в плане проекта")
+        raise NotFoundError(f"Раздел «{section_title(name)}» не найден в плане проекта")
 
     with atomic(db):
         if payload.notes is not None:
@@ -243,19 +302,24 @@ def update_section(session_id: str, project_id: str, name: str,
         if payload.required is not None:
             plan.required = payload.required
         if payload.content_md is not None:
-            ProjectService().apply_manual_section_text(
-                db, project, plan.name, payload.content_md
-            )
+            ProjectService().apply_manual_section_text(db, project, plan.name, payload.content_md)
         db.commit()
         db.refresh(project)
-        audit(db, action="project.section_update", actor=user,
-              target_type="project", target_id=project.id, **_meta(request),
-              section=name)
-    section = next(s for s in project_sections(project)
-                   if s["name"].lower() == name.lower())
+        audit(
+            db,
+            action="project.section_update",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            section=name,
+        )
+    section = next(s for s in project_sections(project) if s["name"].lower() == name.lower())
     return ProjectSectionOut(
-        **section, words=len((section.get("content_md") or "").split()),
-        written=bool((section.get("content_md") or "").strip()))
+        **section,
+        words=len((section.get("content_md") or "").split()),
+        written=bool((section.get("content_md") or "").strip()),
+    )
 
 
 # ------------------------------------------------------------ стиль журнала
@@ -277,20 +341,28 @@ def set_project_style_guide(
         if document is None:
             raise NotFoundError("Документ не найден")
         if document.session_id != session_id:
-            raise ConflictError(
-                "Документ не принадлежит этой сессии")
+            raise ConflictError("Документ не принадлежит этой сессии")
 
     with atomic(db):
         project.style_guide_document_id = payload.document_id
         db.commit()
         db.refresh(project)
 
-        touch_session(db, session, action_type="project.style_guide",
-                      action_label=f"Стиль журнала: {payload.document_id or 'сброшен'}")
-        audit(db, action="project.style_guide_set", actor=user,
-              target_type="project", target_id=project.id,
-              **_meta(request),
-              style_guide_document_id=payload.document_id)
+        touch_session(
+            db,
+            session,
+            action_type="project.style_guide",
+            action_label=f"Стиль журнала: {payload.document_id or 'сброшен'}",
+        )
+        audit(
+            db,
+            action="project.style_guide_set",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            style_guide_document_id=payload.document_id,
+        )
 
     return {
         "project_id": project.id,
@@ -299,11 +371,15 @@ def set_project_style_guide(
 
 
 # ------------------------------------------------------- SectionPlan / SectionVersion
-@router.get("/{session_id}/projects/{project_id}/section-plans",
-            response_model=list[SectionPlanOut])
-def list_section_plans(session_id: str, project_id: str,
-                       user: User = Depends(get_current_user),
-                       db: Session = Depends(get_db)) -> list[SectionPlanOut]:
+@router.get(
+    "/{session_id}/projects/{project_id}/section-plans", response_model=list[SectionPlanOut]
+)
+def list_section_plans(
+    session_id: str,
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[SectionPlanOut]:
     """Список планов разделов проекта.
 
     Вместе с планом отдаём текущую версию **и её текст** — иначе
@@ -318,32 +394,40 @@ def list_section_plans(session_id: str, project_id: str,
             v = db.get(SectionVersion, plan.current_version_id)
             if v:
                 current_version = SectionVersionOut.from_model(v)
-        plans.append(SectionPlanOut(
-            id=plan.id,
-            project_id=plan.project_id,
-            name=plan.name,
-            kind=plan.kind.value,
-            order=plan.order,
-            required=plan.required,
-            word_target=plan.word_target,
-            word_min=plan.word_min,
-            word_max=plan.word_max,
-            notes=plan.notes,
-            language=plan.language,
-            depends_on=list(plan.depends_on or []),
-            status=plan.status.value,
-            current_version_id=plan.current_version_id,
-            current_version=current_version,
-            created_at=plan.created_at,
-            updated_at=plan.updated_at,
-        ))
+        plans.append(
+            SectionPlanOut(
+                id=plan.id,
+                project_id=plan.project_id,
+                name=plan.name,
+                kind=plan.kind.value,
+                order=plan.order,
+                required=plan.required,
+                word_target=plan.word_target,
+                word_min=plan.word_min,
+                word_max=plan.word_max,
+                notes=plan.notes,
+                language=plan.language,
+                depends_on=list(plan.depends_on or []),
+                status=plan.status.value,
+                current_version_id=plan.current_version_id,
+                current_version=current_version,
+                created_at=plan.created_at,
+                updated_at=plan.updated_at,
+            )
+        )
     return plans
 
 
-@router.put("/{session_id}/projects/{project_id}/section-plans/{plan_id}/content",
-            response_model=SectionVersionOut)
+@router.put(
+    "/{session_id}/projects/{project_id}/section-plans/{plan_id}/content",
+    response_model=SectionVersionOut,
+)
 def save_section_content(
-    session_id: str, project_id: str, plan_id: str, payload: dict, request: Request,
+    session_id: str,
+    project_id: str,
+    plan_id: str,
+    payload: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> SectionVersionOut:
@@ -359,43 +443,64 @@ def save_section_content(
 
     content_md = str(payload.get("content_md") or "")
     with atomic(db):
-        version = ProjectService().apply_manual_section_text(
-            db, project, plan.name, content_md)
+        version = ProjectService().apply_manual_section_text(db, project, plan.name, content_md)
         db.commit()
         db.refresh(project)
-        audit(db, action="project.section_content.save", actor=user,
-              target_type="project", target_id=project.id, **_meta(request),
-              section=plan.name, version_id=version.id if version else None,
-              words=len(content_md.split()))
+        audit(
+            db,
+            action="project.section_content.save",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            section=plan.name,
+            version_id=version.id if version else None,
+            words=len(content_md.split()),
+        )
     return SectionVersionOut.from_model(version)
 
 
-@router.get("/{session_id}/projects/{project_id}/section-versions",
-            response_model=list[SectionVersionOut])
-def list_section_versions(session_id: str, project_id: str,
-                           user: User = Depends(get_current_user),
-                           db: Session = Depends(get_db)) -> list[SectionVersionOut]:
+@router.get(
+    "/{session_id}/projects/{project_id}/section-versions", response_model=list[SectionVersionOut]
+)
+def list_section_versions(
+    session_id: str,
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[SectionVersionOut]:
     """Все версии разделов проекта — история генераций и правок."""
     project = _owned(db, project_id, session_id, user)
-    versions = db.execute(
-        select(SectionVersion)
-        .where(SectionVersion.project_id == project.id)
-        .order_by(SectionVersion.created_at.desc())
-    ).scalars().all()
+    versions = (
+        db.execute(
+            select(SectionVersion)
+            .where(SectionVersion.project_id == project.id)
+            .order_by(SectionVersion.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
     return [SectionVersionOut.from_model(v) for v in versions]
 
 
-@router.post("/{session_id}/projects/{project_id}/section-plans",
-             status_code=status.HTTP_201_CREATED)
-def create_section_plan(session_id: str, project_id: str,
-                       payload: dict, request: Request,
-                       user: User = Depends(get_current_user),
-                       db: Session = Depends(get_db)) -> dict:
+@router.post(
+    "/{session_id}/projects/{project_id}/section-plans", status_code=status.HTTP_201_CREATED
+)
+def create_section_plan(
+    session_id: str,
+    project_id: str,
+    payload: dict,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
     """Создать новый план раздела."""
     project = _owned(db, project_id, session_id, user)
     service = ProjectService()
     plan = service.get_or_create_section_plan(
-        db, project, payload["name"],
+        db,
+        project,
+        payload["name"],
         kind=SectionKind(payload.get("kind", "standard")),
         order=payload.get("order"),
         word_target=payload.get("word_target"),
@@ -404,23 +509,35 @@ def create_section_plan(session_id: str, project_id: str,
         required=payload.get("required", True),
         depends_on=payload.get("depends_on"),
     )
-    audit(db, action="project.section_plan.create", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          section_plan_id=plan.id, name=plan.name)
+    audit(
+        db,
+        action="project.section_plan.create",
+        actor=user,
+        target_type="project",
+        target_id=project.id,
+        **_meta(request),
+        section_plan_id=plan.id,
+        name=plan.name,
+    )
     return {"id": plan.id, "name": plan.name}
 
 
 @router.patch("/{session_id}/projects/{project_id}/section-plans/{plan_id}")
-def update_section_plan(session_id: str, project_id: str, plan_id: str,
-                        payload: dict, request: Request,
-                        user: User = Depends(get_current_user),
-                        db: Session = Depends(get_db)) -> dict:
+def update_section_plan(
+    session_id: str,
+    project_id: str,
+    plan_id: str,
+    payload: dict,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
     """Обновить план раздела."""
     project = _owned(db, project_id, session_id, user)
     plan = db.get(SectionPlan, plan_id)
     if not plan or plan.project_id != project.id:
         raise NotFoundError("План раздела не найден")
-    
+
     changed = []
     if "name" in payload:
         plan.name = payload["name"]
@@ -451,39 +568,62 @@ def update_section_plan(session_id: str, project_id: str, plan_id: str,
     if "status" in payload:
         plan.status = SectionStatus(payload["status"])
         changed.append("status")
-    
+
     with atomic(db):
         if changed:
             db.commit()
-            audit(db, action="project.section_plan.update", actor=user,
-                  target_type="project", target_id=project.id, **_meta(request),
-                  section_plan_id=plan.id, fields=changed)
+            audit(
+                db,
+                action="project.section_plan.update",
+                actor=user,
+                target_type="project",
+                target_id=project.id,
+                **_meta(request),
+                section_plan_id=plan.id,
+                fields=changed,
+            )
     return {"id": plan.id, "status": "updated"}
 
 
-@router.delete("/{session_id}/projects/{project_id}/section-plans/{plan_id}",
-               status_code=status.HTTP_204_NO_CONTENT)
-def delete_section_plan(session_id: str, project_id: str, plan_id: str,
-                       request: Request, user: User = Depends(get_current_user),
-                       db: Session = Depends(get_db)) -> None:
+@router.delete(
+    "/{session_id}/projects/{project_id}/section-plans/{plan_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def delete_section_plan(
+    session_id: str,
+    project_id: str,
+    plan_id: str,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
     """Удалить план раздела."""
     project = _owned(db, project_id, session_id, user)
     plan = db.get(SectionPlan, plan_id)
     if not plan or plan.project_id != project.id:
         raise NotFoundError("План раздела не найден")
-    
+
     with atomic(db):
         db.delete(plan)
         db.commit()
-        audit(db, action="project.section_plan.delete", actor=user,
-              target_type="project", target_id=project.id, **_meta(request),
-              section_plan_id=plan_id, name=plan.name)
+        audit(
+            db,
+            action="project.section_plan.delete",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            section_plan_id=plan_id,
+            name=plan.name,
+        )
 
 
-@router.post("/{session_id}/projects/{project_id}/generate-v2",
-             response_model=dict)
+@router.post("/{session_id}/projects/{project_id}/generate-v2", response_model=dict)
 async def generate_section_v2(
-    session_id: str, project_id: str, payload: dict, request: Request,
+    session_id: str,
+    project_id: str,
+    payload: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -494,7 +634,7 @@ async def generate_section_v2(
     """
     session = get_owned_session(db, session_id, user)
     project = _owned(db, project_id, session_id, user)
-    
+
     section_name = payload["section"].strip()
     question = payload["question"].strip()
     notes = payload.get("notes")
@@ -504,25 +644,45 @@ async def generate_section_v2(
         kind = GenerationKind(payload.get("kind", "section"))
     except ValueError:
         kind = GenerationKind.section
-    
+
     service = ProjectService()
     version = await service.generate_section_v2(
-        db, project=project, session=session, user=user,
-        section_name=section_name, question=question,
-        notes=notes, word_target=word_target, use_cache=use_cache, kind=kind,
+        db,
+        project=project,
+        session=session,
+        user=user,
+        section_name=section_name,
+        question=question,
+        notes=notes,
+        word_target=word_target,
+        use_cache=use_cache,
+        kind=kind,
     )
-    
-    touch_session(db, session, action_type="project.generate.v2",
-                  action_label=f"Раздел: {section_name}",
-                  snapshot={"tab": "projects", "active_project": project.id})
+
+    touch_session(
+        db,
+        session,
+        action_type="project.generate.v2",
+        action_label=f"Раздел: {section_name}",
+        snapshot={"tab": "projects", "active_project": project.id},
+    )
     # quality_report в модели — это JSON-словарь, а не объект.
     report = version.quality_report or {}
     citations_ok = report.get("citations_ok") if isinstance(report, dict) else None
-    audit(db, action="project.generate.v2", actor=user, target_type="project",
-          target_id=project.id, **_meta(request), section=section_name,
-          version_id=version.id, citations_ok=citations_ok,
-          sources=len(version.citation_map), seconds=version.seconds)
-    
+    audit(
+        db,
+        action="project.generate.v2",
+        actor=user,
+        target_type="project",
+        target_id=project.id,
+        **_meta(request),
+        section=section_name,
+        version_id=version.id,
+        citations_ok=citations_ok,
+        sources=len(version.citation_map),
+        seconds=version.seconds,
+    )
+
     return {
         "version_id": version.id,
         "section_plan_id": version.section_plan_id,
@@ -536,11 +696,15 @@ async def generate_section_v2(
     }
 
 
-@router.post("/{session_id}/projects/{project_id}/section-plans/{plan_id}/translate",
-             response_model=dict)
+@router.post(
+    "/{session_id}/projects/{project_id}/section-plans/{plan_id}/translate", response_model=dict
+)
 async def translate_section_v2(
-    session_id: str, project_id: str, plan_id: str,
-    payload: dict, request: Request,
+    session_id: str,
+    project_id: str,
+    plan_id: str,
+    payload: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -548,18 +712,30 @@ async def translate_section_v2(
     project = _owned(db, project_id, session_id, user)
     version_id = payload.get("version_id")
     target_language = payload["target_language"]
-    
+
     service = ProjectService()
     version = await service.translate_section(
-        db, project=project, section_plan_id=plan_id,
-        target_language=target_language, user=user, version_id=version_id,
+        db,
+        project=project,
+        section_plan_id=plan_id,
+        target_language=target_language,
+        user=user,
+        version_id=version_id,
     )
-    
-    audit(db, action="project.section.translate.v2", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          section_plan_id=plan_id, version_id=version.id,
-          target_language=target_language, source_language=version.source_language)
-    
+
+    audit(
+        db,
+        action="project.section.translate.v2",
+        actor=user,
+        target_type="project",
+        target_id=project.id,
+        **_meta(request),
+        section_plan_id=plan_id,
+        version_id=version.id,
+        target_language=target_language,
+        source_language=version.source_language,
+    )
+
     return {
         "version_id": version.id,
         "section_plan_id": version.section_plan_id,
@@ -572,10 +748,14 @@ async def translate_section_v2(
     }
 
 
-@router.get("/{session_id}/projects/{project_id}/section-plans/{plan_id}/history",
-            response_model=VersionTreeOut)
+@router.get(
+    "/{session_id}/projects/{project_id}/section-plans/{plan_id}/history",
+    response_model=VersionTreeOut,
+)
 def get_section_history(
-    session_id: str, project_id: str, plan_id: str,
+    session_id: str,
+    project_id: str,
+    plan_id: str,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> VersionTreeOut:
@@ -604,7 +784,10 @@ def get_section_history(
 
 @router.get("/{session_id}/projects/{project_id}/section-versions/diff")
 def diff_section_versions(
-    session_id: str, project_id: str, from_version: str, to_version: str,
+    session_id: str,
+    project_id: str,
+    from_version: str,
+    to_version: str,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -612,7 +795,7 @@ def diff_section_versions(
     _owned(db, project_id, session_id, user)
     service = ProjectService()
     diff = service.diff_section_versions(db, from_version, to_version)
-    
+
     return {
         "from_version_id": diff.from_version_id,
         "to_version_id": diff.to_version_id,
@@ -628,49 +811,71 @@ def diff_section_versions(
 
 @router.post("/{session_id}/projects/{project_id}/section-plans/{plan_id}/rollback")
 def rollback_section(
-    session_id: str, project_id: str, plan_id: str,
-    payload: dict, request: Request,
+    session_id: str,
+    project_id: str,
+    plan_id: str,
+    payload: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Откатить раздел к указанной версии."""
     project = _owned(db, project_id, session_id, user)
     version_id = payload["version_id"]
-    
+
     service = ProjectService()
     version = service.rollback_section(db, plan_id, version_id, user)
-    
-    audit(db, action="project.section.rollback", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          section_plan_id=plan_id, version_id=version.id, rolled_back_to=version_id)
-    
+
+    audit(
+        db,
+        action="project.section.rollback",
+        actor=user,
+        target_type="project",
+        target_id=project.id,
+        **_meta(request),
+        section_plan_id=plan_id,
+        version_id=version.id,
+        rolled_back_to=version_id,
+    )
+
     return {"version_id": version.id, "status": version.status.value}
 
 
 @router.post("/{session_id}/projects/{project_id}/section-plans/{plan_id}/approve")
 def approve_section(
-    session_id: str, project_id: str, plan_id: str,
-    payload: dict, request: Request,
+    session_id: str,
+    project_id: str,
+    plan_id: str,
+    payload: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Одобрить версию раздела."""
     project = _owned(db, project_id, session_id, user)
     version_id = payload["version_id"]
-    
+
     service = ProjectService()
     version = service.approve_section_version(db, plan_id, version_id, user)
-    
-    audit(db, action="project.section.approve", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          section_plan_id=plan_id, version_id=version.id)
-    
+
+    audit(
+        db,
+        action="project.section.approve",
+        actor=user,
+        target_type="project",
+        target_id=project.id,
+        **_meta(request),
+        section_plan_id=plan_id,
+        version_id=version.id,
+    )
+
     return {"version_id": version.id, "status": version.status.value}
 
 
 @router.get("/{session_id}/projects/{project_id}/language-policy")
 def get_language_policy(
-    session_id: str, project_id: str,
+    session_id: str,
+    project_id: str,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -694,15 +899,17 @@ def get_language_policy(
 
 @router.patch("/{session_id}/projects/{project_id}/language-policy")
 def update_language_policy(
-    session_id: str, project_id: str,
-    payload: dict, request: Request,
+    session_id: str,
+    project_id: str,
+    payload: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Обновить языковую политику проекта."""
     project = _owned(db, project_id, session_id, user)
     from app.db.models import ProjectLanguagePolicy
-    
+
     with atomic(db):
         if not project.language_policy:
             policy = ProjectLanguagePolicy(
@@ -724,15 +931,22 @@ def update_language_policy(
             policy.auto_translate_target = payload["auto_translate_target"]
 
         db.commit()
-        audit(db, action="project.language_policy.update", actor=user,
-              target_type="project", target_id=project.id, **_meta(request),
-              fields=list(payload.keys()))
+        audit(
+            db,
+            action="project.language_policy.update",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            fields=list(payload.keys()),
+        )
     return {"status": "updated"}
 
 
 @router.get("/{session_id}/projects/{project_id}/glossary")
 def get_glossary(
-    session_id: str, project_id: str,
+    session_id: str,
+    project_id: str,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[dict]:
@@ -749,18 +963,19 @@ def get_glossary(
     ]
 
 
-@router.post("/{session_id}/projects/{project_id}/glossary",
-             status_code=status.HTTP_201_CREATED)
+@router.post("/{session_id}/projects/{project_id}/glossary", status_code=status.HTTP_201_CREATED)
 def add_glossary_entry(
-    session_id: str, project_id: str,
-    payload: dict, request: Request,
+    session_id: str,
+    project_id: str,
+    payload: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Добавить термин в глоссарий."""
     project = _owned(db, project_id, session_id, user)
     from app.db.models import TerminologyGlossary
-    
+
     entry = TerminologyGlossary(
         id=new_id(),
         project_id=project.id,
@@ -771,16 +986,25 @@ def add_glossary_entry(
     with atomic(db):
         db.add(entry)
         db.commit()
-        audit(db, action="project.glossary.add", actor=user,
-              target_type="project", target_id=project.id, **_meta(request),
-              term=entry.term)
+        audit(
+            db,
+            action="project.glossary.add",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            term=entry.term,
+        )
     return {"id": entry.id, "term": entry.term}
 
 
 @router.patch("/{session_id}/projects/{project_id}/glossary/{entry_id}")
 def update_glossary_entry(
-    session_id: str, project_id: str, entry_id: str,
-    payload: dict, request: Request,
+    session_id: str,
+    project_id: str,
+    entry_id: str,
+    payload: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -789,7 +1013,7 @@ def update_glossary_entry(
     entry = db.get(TerminologyGlossary, entry_id)
     if not entry or entry.project_id != project.id:
         raise NotFoundError("Термин не найден")
-    
+
     with atomic(db):
         if "term" in payload:
             entry.term = payload["term"]
@@ -799,17 +1023,29 @@ def update_glossary_entry(
             entry.definition = payload["definition"]
 
         db.commit()
-        audit(db, action="project.glossary.update", actor=user,
-              target_type="project", target_id=project.id, **_meta(request),
-              entry_id=entry_id, term=entry.term)
+        audit(
+            db,
+            action="project.glossary.update",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            entry_id=entry_id,
+            term=entry.term,
+        )
     return {"id": entry.id, "term": entry.term}
 
 
-@router.delete("/{session_id}/projects/{project_id}/glossary/{entry_id}",
-               status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{session_id}/projects/{project_id}/glossary/{entry_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
 def delete_glossary_entry(
-    session_id: str, project_id: str, entry_id: str,
-    request: Request, user: User = Depends(get_current_user),
+    session_id: str,
+    project_id: str,
+    entry_id: str,
+    request: Request,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
     """Удалить термин из глоссария."""
@@ -817,22 +1053,31 @@ def delete_glossary_entry(
     entry = db.get(TerminologyGlossary, entry_id)
     if not entry or entry.project_id != project.id:
         raise NotFoundError("Термин не найден")
-    
+
     term = entry.term
     with atomic(db):
         db.delete(entry)
         db.commit()
-        audit(db, action="project.glossary.delete", actor=user,
-              target_type="project", target_id=project.id, **_meta(request),
-              entry_id=entry_id, term=term)
+        audit(
+            db,
+            action="project.glossary.delete",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            entry_id=entry_id,
+            term=term,
+        )
 
 
 # --------------------------------------------------------------------------- документы
-@router.get("/{session_id}/projects/{project_id}/documents",
-            response_model=list[dict])
-def list_project_documents(session_id: str, project_id: str,
-                           user: User = Depends(get_current_user),
-                           db: Session = Depends(get_db)) -> list[dict]:
+@router.get("/{session_id}/projects/{project_id}/documents", response_model=list[dict])
+def list_project_documents(
+    session_id: str,
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[dict]:
     project = _owned(db, project_id, session_id, user)
     return [
         {"document": document_from_row(document), "role": role}
@@ -840,11 +1085,17 @@ def list_project_documents(session_id: str, project_id: str,
     ]
 
 
-@router.post("/{session_id}/projects/{project_id}/documents",
-             status_code=status.HTTP_204_NO_CONTENT)
-def bind_document(session_id: str, project_id: str, payload: ProjectDocBind,
-                  request: Request, user: User = Depends(get_current_user),
-                  db: Session = Depends(get_db)) -> None:
+@router.post(
+    "/{session_id}/projects/{project_id}/documents", status_code=status.HTTP_204_NO_CONTENT
+)
+def bind_document(
+    session_id: str,
+    project_id: str,
+    payload: ProjectDocBind,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
     """Привязать документ сессии к проекту с ролью reference / data / draft."""
     session = get_owned_session(db, session_id, user)
     project = _owned(db, project_id, session_id, user)
@@ -854,22 +1105,42 @@ def bind_document(session_id: str, project_id: str, payload: ProjectDocBind,
         raise NotFoundError("Документ не найден в сессии")
 
     docs_repo.link_document(
-        db, document_id=document.id, session_id=session.id,
-        project_id=project.id, role=ProjectDocRole(payload.role),
+        db,
+        document_id=document.id,
+        session_id=session.id,
+        project_id=project.id,
+        role=ProjectDocRole(payload.role),
         note=payload.note,
     )
-    touch_session(db, session, action_type="project.bind_document",
-                  action_label=f"Документ привязан: {document.title}")
-    audit(db, action="project.document_bind", actor=user, target_type="project",
-          target_id=project.id, **_meta(request), document=document.id,
-          role=payload.role)
+    touch_session(
+        db,
+        session,
+        action_type="project.bind_document",
+        action_label=f"Документ привязан: {document.title}",
+    )
+    audit(
+        db,
+        action="project.document_bind",
+        actor=user,
+        target_type="project",
+        target_id=project.id,
+        **_meta(request),
+        document=document.id,
+        role=payload.role,
+    )
 
 
-@router.delete("/{session_id}/projects/{project_id}/documents/{document_id}",
-               status_code=status.HTTP_204_NO_CONTENT)
-def unbind_document(session_id: str, project_id: str, document_id: str,
-                    user: User = Depends(get_current_user),
-                    db: Session = Depends(get_db)) -> None:
+@router.delete(
+    "/{session_id}/projects/{project_id}/documents/{document_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def unbind_document(
+    session_id: str,
+    project_id: str,
+    document_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
     project = _owned(db, project_id, session_id, user)
     for link in docs_repo.list_links(db, session_id=session_id):
         if link.project_id == project.id and link.document_id == document_id:
@@ -880,9 +1151,12 @@ def unbind_document(session_id: str, project_id: str, document_id: str,
 
 # --------------------------------------------------------------------------- генерация
 @router.get("/{session_id}/projects/{project_id}/draft-analysis")
-def draft_analysis(session_id: str, project_id: str,
-                   user: User = Depends(get_current_user),
-                   db: Session = Depends(get_db)) -> dict[str, Any]:
+def draft_analysis(
+    session_id: str,
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     """Разбор черновика БЕЗ обращения к LLM: быстро, детерминированно, проверяемо.
 
     Ищет пробелы по правилам: обязательные разделы без текста, утверждения с
@@ -892,15 +1166,22 @@ def draft_analysis(session_id: str, project_id: str,
     """
     project = _owned(db, project_id, session_id, user)
     analysis = analyses.analyze_draft(project_sections(project))
-    return {**analysis.to_dict(), "project_id": project.id,
-            "rendered": analyses.render_gaps(analysis)}
+    return {
+        **analysis.to_dict(),
+        "project_id": project.id,
+        "rendered": analyses.render_gaps(analysis),
+    }
 
 
 @router.post("/{session_id}/projects/{project_id}/generate-async")
 async def generate_section_async(
-    session_id: str, project_id: str, payload: GenerateRequest,
-    request: Request, user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)) -> dict[str, Any]:
+    session_id: str,
+    project_id: str,
+    payload: GenerateRequest,
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     """Фоновая генерация раздела: возвращает task_id, UI опрашивает /api/tasks/{id}.
 
     Генерация может занимать минуты, поэтому она всегда идёт в фоне.
@@ -946,30 +1227,44 @@ async def generate_section_async(
             service = ProjectService()
             try:
                 version = await service.generate_section_v2(
-                    bg_db, project=bg_project, session=bg_session,
-                    user=bg_user, section_name=section_name,
-                    question=question, notes=notes,
-                    word_target=word_target, use_cache=use_cache, kind=kind,
+                    bg_db,
+                    project=bg_project,
+                    session=bg_session,
+                    user=bg_user,
+                    section_name=section_name,
+                    question=question,
+                    notes=notes,
+                    word_target=word_target,
+                    use_cache=use_cache,
+                    kind=kind,
                 )
             except asyncio.CancelledError:
                 raise
             except Exception:
-                log.exception("generate-async: ошибка генерации раздела %r",
-                              section_name)
+                log.exception("generate-async: ошибка генерации раздела %r", section_name)
                 raise
 
-            touch_session(bg_db, bg_session, action_type="project.generate",
-                          action_label=f"Раздел: {section_name}",
-                          snapshot={"tab": "projects",
-                                    "active_project": bg_project.id})
+            touch_session(
+                bg_db,
+                bg_session,
+                action_type="project.generate",
+                action_label=f"Раздел: {section_name}",
+                snapshot={"tab": "projects", "active_project": bg_project.id},
+            )
             report = version.quality_report or {}
-            citations_ok = (report.get("citations_ok")
-                            if isinstance(report, dict) else None)
-            audit(bg_db, action="project.generate", actor=bg_user,
-                  target_type="project", target_id=bg_project.id,
-                  **_meta(request), section=section_name,
-                  citations_ok=citations_ok, sources=len(version.citation_map),
-                  seconds=version.seconds)
+            citations_ok = report.get("citations_ok") if isinstance(report, dict) else None
+            audit(
+                bg_db,
+                action="project.generate",
+                actor=bg_user,
+                target_type="project",
+                target_id=bg_project.id,
+                **_meta(request),
+                section=section_name,
+                citations_ok=citations_ok,
+                sources=len(version.citation_map),
+                seconds=version.seconds,
+            )
             return {
                 "version_id": version.id,
                 "section": section_name,
@@ -977,29 +1272,40 @@ async def generate_section_async(
                 "word_count": version.word_count,
                 "sources": list(version.citation_map or []),
                 "citations_ok": citations_ok,
-                "from_cache": bool(
-                    (version.generation_params or {}).get("from_cache")),
+                "from_cache": bool((version.generation_params or {}).get("from_cache")),
                 "seconds": version.seconds,
             }
         finally:
             bg_db.close()
 
-    task = tasks.submit(body, kind="generate_section",
-                        title=f"Раздел: {section_name}",
-                        user_id=user.id, session_id=session_id,
-                        project_id=project_id)
-    audit(db, action="project.generate.async", actor=user,
-          target_type="project", target_id=project.id,
-          **_meta(request), section=section_name,
-          task_id=task.id)
+    task = tasks.submit(
+        body,
+        kind="generate_section",
+        title=f"Раздел: {section_name}",
+        user_id=user.id,
+        session_id=session_id,
+        project_id=project_id,
+    )
+    audit(
+        db,
+        action="project.generate.async",
+        actor=user,
+        target_type="project",
+        target_id=project.id,
+        **_meta(request),
+        section=section_name,
+        task_id=task.id,
+    )
     return {"task_id": task.id}
 
 
 @router.get("/{session_id}/projects/{project_id}/eta")
 def project_generate_eta(
-    session_id: str, project_id: str,
+    session_id: str,
+    project_id: str,
     user: User = Depends(get_current_user),
-    db: Session = Depends(get_db)) -> dict[str, Any]:
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     """ETA генерации раздела: среднее время по типу документа.
 
     Возвращает медиану и среднее время (секунд) по уже сгенерированным
@@ -1010,8 +1316,7 @@ def project_generate_eta(
     rows = db.execute(
         select(SectionVersion.seconds, SectionPlan.kind)
         .join(SectionPlan, SectionPlan.id == SectionVersion.section_plan_id)
-        .where(SectionVersion.project_id == project.id,
-               SectionVersion.seconds.is_not(None))
+        .where(SectionVersion.project_id == project.id, SectionVersion.seconds.is_not(None))
     ).all()
 
     if not rows:
@@ -1023,6 +1328,7 @@ def project_generate_eta(
         }
 
     from statistics import mean
+
     by_kind: dict[str, list[float]] = {}
     for seconds, kind in rows:
         kind_value = getattr(kind, "value", kind)
@@ -1048,25 +1354,38 @@ def project_generate_eta(
 
 
 @router.get("/{session_id}/projects/{project_id}/progress")
-def project_progress(session_id: str, project_id: str,
-                     user: User = Depends(get_current_user),
-                     db: Session = Depends(get_db)) -> dict[str, Any]:
+def project_progress(
+    session_id: str,
+    project_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
     project = _owned(db, project_id, session_id, user)
     sections = project_sections(project)
-    versions_count = db.scalar(
-        select(func.count()).select_from(SectionVersion)
-        .where(SectionVersion.project_id == project.id)
-    ) or 0
-    return {"project_id": project.id, "status": project.status.value,
-            **ProjectService.plan_progress(project),
-            "missing_sections": missing_sections(sections),
-            "versions": versions_count}
+    versions_count = (
+        db.scalar(
+            select(func.count())
+            .select_from(SectionVersion)
+            .where(SectionVersion.project_id == project.id)
+        )
+        or 0
+    )
+    return {
+        "project_id": project.id,
+        "status": project.status.value,
+        **ProjectService.plan_progress(project),
+        "missing_sections": missing_sections(sections),
+        "versions": versions_count,
+    }
 
 
 # --------------------------------------------------------------------------- экспорт
 @router.post("/{session_id}/projects/{project_id}/batch-regenerate")
 async def batch_regenerate_sections(
-    session_id: str, project_id: str, payload: dict, request: Request,
+    session_id: str,
+    project_id: str,
+    payload: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -1107,43 +1426,67 @@ async def batch_regenerate_sections(
 
             try:
                 result = await service.regenerate_outdated_sections(
-                    bg_db, project=bg_project, session=bg_session,
-                    user=bg_user, force=force, on_progress=on_progress,
+                    bg_db,
+                    project=bg_project,
+                    session=bg_session,
+                    user=bg_user,
+                    force=force,
+                    on_progress=on_progress,
                 )
             except asyncio.CancelledError:
                 raise
             except Exception:
-                log.exception("batch-regenerate: ошибка перегенерации проекта %s",
-                              project_key)
+                log.exception("batch-regenerate: ошибка перегенерации проекта %s", project_key)
                 raise
 
             task.set_stage(100, "готово")
-            audit(bg_db, action="project.batch_regenerate", actor=bg_user,
-                  target_type="project", target_id=bg_project.id,
-                  **_meta(request), force=force, result=result)
+            audit(
+                bg_db,
+                action="project.batch_regenerate",
+                actor=bg_user,
+                target_type="project",
+                target_id=bg_project.id,
+                **_meta(request),
+                force=force,
+                result=result,
+            )
             return result
         finally:
             bg_db.close()
 
-    task = tasks.submit(body, kind="regenerate_sections",
-                        title="Перегенерация разделов",
-                        user_id=user.id, session_id=session_id,
-                        project_id=project_id)
-    audit(db, action="project.batch_regenerate.async", actor=user,
-          target_type="project", target_id=project.id,
-          **_meta(request), force=force, task_id=task.id)
+    task = tasks.submit(
+        body,
+        kind="regenerate_sections",
+        title="Перегенерация разделов",
+        user_id=user.id,
+        session_id=session_id,
+        project_id=project_id,
+    )
+    audit(
+        db,
+        action="project.batch_regenerate.async",
+        actor=user,
+        target_type="project",
+        target_id=project.id,
+        **_meta(request),
+        force=force,
+        task_id=task.id,
+    )
     return {"task_id": task.id}
 
 
 @router.post("/{session_id}/projects/{project_id}/section-plans/{plan_id}/merge")
 async def merge_section_versions(
-    session_id: str, project_id: str, plan_id: str,
-    payload: dict, request: Request,
+    session_id: str,
+    project_id: str,
+    plan_id: str,
+    payload: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Слить две версии раздела (LLM-ассистированное слияние).
-    
+
     Payload:
     - target_version_id: str — базовая версия
     - source_version_id: str — вливаемая версия
@@ -1156,6 +1499,7 @@ async def merge_section_versions(
 
     # HistoryService теперь async для LLM merge
     from app.services.history import HistoryService
+
     history = HistoryService(db, registry=get_registry())
     version = await history.merge_branches(
         section_plan_id=plan_id,
@@ -1164,12 +1508,20 @@ async def merge_section_versions(
         user=user,
         strategy=strategy,
     )
-    
-    audit(db, action="project.section.merge", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          section_plan_id=plan_id, target_version=target_version_id,
-          source_version=source_version_id, strategy=strategy)
-    
+
+    audit(
+        db,
+        action="project.section.merge",
+        actor=user,
+        target_type="project",
+        target_id=project.id,
+        **_meta(request),
+        section_plan_id=plan_id,
+        target_version=target_version_id,
+        source_version=source_version_id,
+        strategy=strategy,
+    )
+
     return {
         "version_id": version.id,
         "content_md": version.content_md,
@@ -1181,7 +1533,8 @@ async def merge_section_versions(
 
 @router.get("/{session_id}/projects/{project_id}/terminology-check")
 def check_terminology_consistency(
-    session_id: str, project_id: str,
+    session_id: str,
+    project_id: str,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -1195,17 +1548,19 @@ def check_terminology_consistency(
             if version:
                 terminology = version.quality_report.terminology_consistency
                 for term, translation in terminology.items():
-                    issues.append({
-                        "section": plan.name,
-                        "term": term,
-                        "expected": translation,
-                        "type": "glossary_match",
-                    })
-    
+                    issues.append(
+                        {
+                            "section": plan.name,
+                            "term": term,
+                            "expected": translation,
+                            "type": "glossary_match",
+                        }
+                    )
+
     # Проверка: одинаковые термины в разных разделах должны переводиться одинаково
     # (упрощённо - проверяем глоссарий)
     glossary_terms = {e.term: e.translations for e in project.glossary}
-    
+
     return {
         "project_id": project.id,
         "glossary_terms": glossary_terms,
@@ -1216,13 +1571,15 @@ def check_terminology_consistency(
 
 @router.post("/{session_id}/projects/{project_id}/style-compliance")
 async def check_style_compliance(
-    session_id: str, project_id: str,
-    payload: dict, request: Request,
+    session_id: str,
+    project_id: str,
+    payload: dict,
+    request: Request,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Проверить соответствие стилю журнала (style guide) для раздела.
-    
+
     Payload:
     - section_plan_id: str
     - version_id: str (optional, default: current)
@@ -1230,20 +1587,21 @@ async def check_style_compliance(
     project = _owned(db, project_id, session_id, user)
     section_plan_id = payload["section_plan_id"]
     version_id = payload.get("version_id")
-    
+
     plan = db.get(SectionPlan, section_plan_id)
     if not plan or plan.project_id != project.id:
         raise NotFoundError("План раздела не найден")
-    
+
     if version_id:
         version = db.get(SectionVersion, version_id)
     else:
-        version = (db.get(SectionVersion, plan.current_version_id)
-                   if plan.current_version_id else None)
-    
+        version = (
+            db.get(SectionVersion, plan.current_version_id) if plan.current_version_id else None
+        )
+
     if not version:
         raise NotFoundError("Версия не найдена")
-    
+
     # Читаем style guide если есть
     style_guide_text = None
     if project.style_guide_document_id:
@@ -1252,24 +1610,26 @@ async def check_style_compliance(
         import anyio
 
         from app.db.models import Document
+
         document = db.get(Document, project.style_guide_document_id)
         if document:
             path = Path(document.path)
             if await anyio.to_thread.run_sync(path.is_file):
                 style_guide_text = await anyio.to_thread.run_sync(
-                    lambda: path.read_text(encoding="utf-8"))
-    
+                    lambda: path.read_text(encoding="utf-8")
+                )
+
     if not style_guide_text:
         return {
             "compliant": True,
             "warnings": ["Style guide не привязан к проекту"],
             "checks": {},
         }
-    
+
     # LLM проверка соответствия
     registry = get_registry()
     service = registry.global_service()
-    
+
     prompt = f"""Проверь соответствие текста требованиям стиля журнала.
 
 ТРЕБОВАНИЯ ЖУРНАЛА:
@@ -1289,23 +1649,25 @@ async def check_style_compliance(
 """
     result = await service.complete(prompt, name="style_compliance")
     import json
+
     try:
         data = json.loads(result)
     except ValueError:
         data = {"compliant": True, "violations": [], "warnings": ["Ошибка парсинга LLM"]}
-    
+
     return data
 
 
 @router.post("/{session_id}/projects/{project_id}/pre-generation-check")
 async def pre_generation_check(
-    session_id: str, project_id: str,
+    session_id: str,
+    project_id: str,
     payload: dict,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Предварительная проверка перед генерацией раздела (checklist).
-    
+
     Payload:
     - section_name: str
     - question: str
@@ -1315,32 +1677,33 @@ async def pre_generation_check(
     section_name = payload["section_name"]
     question = payload["question"]
     required_sources = payload.get("required_sources", 3)
-    
+
     # Проверяем есть ли план раздела
     plan = None
     for p in project.section_plans:
         if p.name.lower() == section_name.lower():
             plan = p
             break
-    
+
     # Проверяем доступность источников через RAG
     from app.services.pqa_registry import get_registry
     from app.services.rag_service import RagFusionService
-    
+
     registry = get_registry()
     fusion = RagFusionService(registry)
-    
+
     # Используем существующую сессию если есть, иначе создаем временную проверку
     session_id_check = project.session_id
     from app.db.models import ResearchSession
+
     session = db.get(ResearchSession, session_id_check)
-    
+
     sources = []
     if session:
         sources, _ = await fusion.retrieve(
             db, query=question, session_id=session.id, mode="hybrid", k=10
         )
-    
+
     checks = {
         "section_exists": plan is not None,
         "has_question": bool(question.strip()),
@@ -1348,23 +1711,22 @@ async def pre_generation_check(
         "sources_sufficient": len(sources) >= required_sources,
         "has_style_guide": bool(project.style_guide_document_id),
         "has_glossary": len(project.glossary) > 0,
-        "language_supported": project.language in (
-            project.language_policy.allowed_languages
-            if project.language_policy else ["ru", "en"]),
+        "language_supported": project.language
+        in (project.language_policy.allowed_languages if project.language_policy else ["ru", "en"]),
     }
-    
+
     warnings = []
     if not checks["section_exists"]:
         warnings.append(f"Раздел '{section_name}' нет в плане проекта")
     if not checks["sources_sufficient"]:
         warnings.append(
-            f"Мало источников: найдено {checks['sources_found']}, "
-            f"нужно {required_sources}")
+            f"Мало источников: найдено {checks['sources_found']}, нужно {required_sources}"
+        )
     if not checks["has_style_guide"]:
         warnings.append("Style guide не привязан — оформление может не соответствовать журналу")
     if not checks["has_glossary"]:
         warnings.append("Глоссарий пуст — терминология может быть несогласованной")
-    
+
     return {
         "ready": all(checks.values()),
         "checks": checks,
@@ -1378,14 +1740,15 @@ async def pre_generation_check(
 
 @router.get("/{session_id}/projects/{project_id}/manuscript")
 def compile_manuscript(
-    session_id: str, project_id: str,
+    session_id: str,
+    project_id: str,
     language: str | None = None,
     include_unapproved: bool = False,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict:
     """Собрать полный манускрипт из версий разделов.
-    
+
     Query params:
     - language: целевой язык (default: project.language)
     - include_unapproved: включать не одобренные разделы
@@ -1399,11 +1762,14 @@ def compile_manuscript(
 
 
 @router.get("/{session_id}/projects/{project_id}/export")
-def export_project(session_id: str, project_id: str,
-                   fmt: ExportFormat = ExportFormat.markdown,
-                   include_documents: bool = True,
-                   user: User = Depends(get_current_user),
-                   db: Session = Depends(get_db)) -> Response:
+def export_project(
+    session_id: str,
+    project_id: str,
+    fmt: ExportFormat = ExportFormat.markdown,
+    include_documents: bool = True,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
     """Экспорт статьи: markdown | docx | zip (в zip — библиография и sources)."""
     project = _owned(db, project_id, session_id, user)
 
@@ -1413,24 +1779,26 @@ def export_project(session_id: str, project_id: str,
     elif fmt is ExportFormat.docx:
         result = export_service.render_docx(project)
         content = result.content
-        media_type = ("application/vnd.openxmlformats-officedocument"
-                      ".wordprocessingml.document")
+        media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     else:
         documents = [doc for doc, _ in linked_documents(db, project.id)]
-        bundle = export_service.build_zip(project, documents,
-                                          include_documents=include_documents)
+        bundle = export_service.build_zip(project, documents, include_documents=include_documents)
         content = bundle.content
         media_type = "application/zip"
 
     suffix = {"markdown": "md", "docx": "docx", "zip": "zip"}[fmt.value]
     # Заголовки HTTP — latin-1, кириллическое имя сломало бы ответ.
     # Поэтому транслитерируем, а исходное имя отдаём в RFC 5987 (`filename*`).
-    ascii_name = re.sub(r'[^\x20-\x7e]+', "_", project.title).strip(" ._")[:60] or "article"
+    ascii_name = re.sub(r"[^\x20-\x7e]+", "_", project.title).strip(" ._")[:60] or "article"
     filename = f"{ascii_name}.{suffix}"
     quoted = quote(f"{project.title[:60] or 'article'}.{suffix}")
-    return Response(content=content, media_type=media_type, headers={
-        "Content-Disposition":
-            f'attachment; filename="{filename}"; filename*=UTF-8\'\'{quoted}'})
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f"attachment; filename=\"{filename}\"; filename*=UTF-8''{quoted}"
+        },
+    )
 
 
 # --------------------------------------------------------------------------- стили
@@ -1438,8 +1806,7 @@ journals_router = APIRouter(prefix="/api", tags=["journals"])
 
 
 @journals_router.get("/journal-styles", response_model=list[JournalStyleOut])
-def list_journal_styles(user: User = Depends(get_current_user)
-                        ) -> list[JournalStyleOut]:
+def list_journal_styles(user: User = Depends(get_current_user)) -> list[JournalStyleOut]:
     """Справочник групп журналов и их шаблонов промптов.
 
     Не зависит от сессии: справочник общий, и стиль нужен до создания
@@ -1459,4 +1826,5 @@ def get_suggested_section_plan(
     Можно использовать для предзаполнения плана разделов проекта.
     """
     from app.services.journal_styles import get_suggested_section_plan
+
     return get_suggested_section_plan(style_key)

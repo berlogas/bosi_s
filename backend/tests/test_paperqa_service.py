@@ -44,7 +44,9 @@ async def test_add_file_marks_pages_and_hash(service: PaperQA2Service, sample_te
 
 
 async def test_add_file_deduplicates_by_content(
-    service: PaperQA2Service, tmp_path: Path, sample_text: Path,
+    service: PaperQA2Service,
+    tmp_path: Path,
+    sample_text: Path,
 ) -> None:
     first = await service.add_file(sample_text)
     assert first is not None
@@ -58,7 +60,9 @@ async def test_add_file_deduplicates_by_content(
 
 
 async def test_add_files_reports_added_and_failed(
-    service: PaperQA2Service, sample_text: Path, tmp_path: Path,
+    service: PaperQA2Service,
+    sample_text: Path,
+    tmp_path: Path,
 ) -> None:
     bad = tmp_path / "picture.png"
     bad.write_bytes(b"\x89PNG\r\n\x1a\n")
@@ -73,9 +77,7 @@ async def test_add_files_reports_added_and_failed(
 async def test_add_upload(service: PaperQA2Service) -> None:
     import io
 
-    upload = io.BytesIO(
-        "Биомасса водорослей Баренцева моря: метод GF/F и хлорофилл-а.".encode()
-    )
+    upload = io.BytesIO("Биомасса водорослей Баренцева моря: метод GF/F и хлорофилл-а.".encode())
     upload.name = "upload_note.txt"
 
     batch = await service.add_uploads([upload])
@@ -86,7 +88,8 @@ async def test_add_upload(service: PaperQA2Service) -> None:
 
 
 async def test_add_upload_rejects_oversized(
-    service: PaperQA2Service, service_app,
+    service: PaperQA2Service,
+    service_app,
 ) -> None:
     import io
 
@@ -131,7 +134,9 @@ async def test_delete_unknown_returns_false(service: PaperQA2Service) -> None:
     assert await service.delete_document(dockey="deadbeef") is False
 
 
-async def test_delete_removes_chunks_from_store(service: PaperQA2Service, chunk_store, sample_text) -> None:
+async def test_delete_removes_chunks_from_store(
+    service: PaperQA2Service, chunk_store, sample_text
+) -> None:
     document = await service.add_file(sample_text)
     assert await chunk_store.count_chunks("global") > 0
 
@@ -139,7 +144,9 @@ async def test_delete_removes_chunks_from_store(service: PaperQA2Service, chunk_
     assert await chunk_store.count_chunks("global") == 0
 
 
-async def test_clear_documents(service: PaperQA2Service, chunk_store, sample_text, sample_csv) -> None:
+async def test_clear_documents(
+    service: PaperQA2Service, chunk_store, sample_text, sample_csv
+) -> None:
     await service.add_files([sample_text, sample_csv])
     assert len(service.list_documents()) == 2
 
@@ -182,7 +189,9 @@ async def test_ask_returns_answer_and_citations(service: PaperQA2Service, sample
 
 
 async def test_ask_with_evidence_reuses_context(
-    service: PaperQA2Service, stub_llm, sample_text: Path,
+    service: PaperQA2Service,
+    stub_llm,
+    sample_text: Path,
 ) -> None:
     """RAG-fusion: контекст ищется один раз (Фаза 0: 374 с -> 118 с)."""
     await service.add_file(sample_text)
@@ -205,7 +214,8 @@ async def test_ask_with_evidence_helper(service: PaperQA2Service, sample_text) -
 
 
 async def test_answer_result_to_dict_is_json_serializable(
-    service: PaperQA2Service, sample_text: Path,
+    service: PaperQA2Service,
+    sample_text: Path,
 ) -> None:
     import json
 
@@ -229,7 +239,8 @@ async def test_session_collections_are_isolated(
 ) -> None:
     global_service = PaperQA2Service(service_app, "global", chunk_store, llm_model=stub_llm)
     session_service = PaperQA2Service(
-        service_app, session_collection("s-1"), chunk_store, llm_model=stub_llm)
+        service_app, session_collection("s-1"), chunk_store, llm_model=stub_llm
+    )
 
     await global_service.add_file(sample_text)
 
@@ -244,7 +255,8 @@ async def test_session_chunks_marked_with_folder_icon(
     service_app, chunk_store, stub_llm, sample_text
 ) -> None:
     session_service = PaperQA2Service(
-        service_app, session_collection("s-1"), chunk_store, llm_model=stub_llm)
+        service_app, session_collection("s-1"), chunk_store, llm_model=stub_llm
+    )
     await session_service.add_file(sample_text)
 
     chunks, _ = await session_service.get_evidence("биомасса")
@@ -264,7 +276,9 @@ def test_settings_keep_phase0_invariants(service_app) -> None:
     assert settings.embedding == "st-multi-qa-MiniLM-L6-cos-v1"
     assert settings.parsing.use_doc_details is False
     assert settings.parsing.reader_config == {
-        "chunk_chars": service_app.chunk_chars, "overlap": service_app.chunk_overlap}
+        "chunk_chars": service_app.chunk_chars,
+        "overlap": service_app.chunk_overlap,
+    }
     assert settings.answer.max_concurrent_requests == service_app.max_concurrent_requests
     assert "русском языке" in settings.prompts.system
 
@@ -290,7 +304,8 @@ def test_citation_for_user_upload(service: PaperQA2Service) -> None:
     assert citation == "analiz vyhodov (загружено пользователем)"
 
     assert service.make_citation(Path("/x/dataset.csv"), title="Данные Баренцева 2024") == (
-        "Данные Баренцева 2024 (загружено пользователем)")
+        "Данные Баренцева 2024 (загружено пользователем)"
+    )
 
 
 async def test_stats_report_collection(service: PaperQA2Service, sample_text) -> None:
@@ -364,9 +379,7 @@ async def test_agent_ask_passes_reuse_to_agent(service: PaperQA2Service, sample_
     assert result.used_context is False
 
 
-async def test_agent_ask_requires_mocked_agent(
-    service: PaperQA2Service, sample_text: Path
-) -> None:
+async def test_agent_ask_requires_mocked_agent(service: PaperQA2Service, sample_text: Path) -> None:
     """Без мока agent_query движок падает на реальный LLM (не реализуем в тестах)."""
     await service.add_file(sample_text, citation="Test citation")
     with (
@@ -379,7 +392,9 @@ async def test_agent_ask_requires_mocked_agent(
         await service.agent_ask("What is the temperature of the Barents Sea?")
 
 
-async def test_agent_ask_from_ask_with_evidence_helpers(service: PaperQA2Service, sample_text: Path) -> None:
+async def test_agent_ask_from_ask_with_evidence_helpers(
+    service: PaperQA2Service, sample_text: Path
+) -> None:
     """agent_ask совместим с ask_with_evidence-хелперами (второй параметр — сессия)."""
     await service.add_file(sample_text, citation="Test citation")
     fake_session = PQASession(
@@ -432,9 +447,11 @@ def test_unique_docname(service: PaperQA2Service) -> None:
 
 def test_storage_dir(service: PaperQA2Service, tmp_path: Path) -> None:
     """storage_dir возвращает правильные пути для файлов."""
-    service.app = service.app.model_copy(update={
-        "data_dir": tmp_path / "data",
-    })
+    service.app = service.app.model_copy(
+        update={
+            "data_dir": tmp_path / "data",
+        }
+    )
 
     global_dir = service.storage_dir(None, "files")
     assert global_dir == tmp_path / "data" / "documents" / "files"
@@ -452,11 +469,13 @@ def test_complete(service: PaperQA2Service, monkeypatch) -> None:
         async def call_single(self, messages=None, name=None):
             calls.append((messages, name))
             from lmi import LLMResult
+
             return LLMResult(text="ответ модели", model="stub")
 
     service._llm_model = _FakeLLM()
 
     import asyncio
+
     result = asyncio.run(service.complete("Напиши привет", name="test"))
 
     assert result == "ответ модели"
@@ -469,5 +488,6 @@ def test_complete(service: PaperQA2Service, monkeypatch) -> None:
 def test_embedding_relevance_empty(service: PaperQA2Service) -> None:
     """embedding_relevance возвращает пустой словарь без контекстов."""
     import asyncio
+
     result = asyncio.run(service.embedding_relevance("вопрос", []))
     assert result == {}

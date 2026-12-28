@@ -51,20 +51,20 @@ _GAP_RE = re.compile(r"[\s,;:.]*")
 # Хвост имени фрагмента paperqa: «docname lines 47-77» / «docname pages 1-3».
 # Так называются куски документа (`paperqa.readers.chunk_code_text`), и именно
 # в так виде LLM повторяет их как цитаты и как блок References.
-_MARK_SUFFIX_RE = re.compile(r"\s+(?:lines|pages)\s+\d+\s*-\s*\d+\s*$",
-                             re.IGNORECASE)
+_MARK_SUFFIX_RE = re.compile(r"\s+(?:lines|pages)\s+\d+\s*-\s*\d+\s*$", re.IGNORECASE)
 # Строка блока источников: «1. (docname lines 0-0): цитата», «2) (степень 7)».
 _REF_LINE_RE = re.compile(r"^\s*(?:\d+\s*[.)]|[-*•])\s*\(")
 # Заголовок такого блока — удаляется, когда записей под ним не осталось.
 _HEADING_RE = re.compile(
-    r"^\s*(?:references|источники|литература|список\s+источников)\s*:?\s*$",
-    re.IGNORECASE)
+    r"^\s*(?:references|источники|литература|список\s+источников)\s*:?\s*$", re.IGNORECASE
+)
 # То же имя фрагмента, но БЕЗ скобок: «… см. 2b_context lines 47-77 …».
 _BARE_RE = re.compile(
-    r"(?<![\w()])(?<!\( )"       # не внутри слова и не сразу после скобки
-    r"([^\s()[\],;:]+)"          # docname одним токеном
+    r"(?<![\w()])(?<!\( )"  # не внутри слова и не сразу после скобки
+    r"([^\s()[\],;:]+)"  # docname одним токеном
     r"\s+(?:lines|pages)\s+\d+\s*-\s*\d+\b",
-    re.IGNORECASE)
+    re.IGNORECASE,
+)
 
 
 def _norm(value: str) -> str:
@@ -89,7 +89,7 @@ def _source_lookup(
             continue
         page = _norm(str(source.get("page") or ""))
         if page:
-            pages.setdefault(page, index)   # первый фрагмент выигрывает
+            pages.setdefault(page, index)  # первый фрагмент выигрывает
         docname = _norm(str(source.get("docname") or ""))
         if docname:
             by_doc.setdefault(docname, []).append(index)
@@ -110,7 +110,7 @@ def _marker_numbers(content: str) -> list[int] | None:
     numbers: list[int] = []
     pos = 0
     for match in matches:
-        if not _GAP_RE.fullmatch(content[pos:match.start()]):
+        if not _GAP_RE.fullmatch(content[pos : match.start()]):
             return None
         numbers.append(int(match.group(1)))
         pos = match.end()
@@ -128,22 +128,22 @@ def _cleanup(text: str) -> str:
 # Запись блока References вида «1. [2]: doc (…)» — двоеточие превращает
 # строку в определение ссылки-сноски для markdown, и она исчезает при
 # рендере (в ответе остаются голые «1. 2.»).
-_REF_ENTRY_RE = re.compile(r"^([ \t]*\d+\.)[ \t]+\[([0-9]+)\]:",
-                           re.MULTILINE)
+_REF_ENTRY_RE = re.compile(r"^([ \t]*\d+\.)[ \t]+\[([0-9]+)\]:", re.MULTILINE)
 
 
-def _reflow_reference_entries(text: str,
-                              report: CitationReport) -> str:
+def _reflow_reference_entries(text: str, report: CitationReport) -> str:
     """«1. [2]: doc» → «1. [2] doc»: иначе markdown съедает строку.
 
     Формат выдаёт сама LLM (привычка paperqa), наш guard номера уже
     починил — убираем только двоеточие, нумерация и текст не меняются.
     """
+
     def _sub(match: re.Match[str]) -> str:
         original = match.group(0).strip()
         fixed = f"{match.group(1)} [{match.group(2)}]"
         report.reflowed.append(f"{original} → {fixed}")
         return fixed
+
     return _REF_ENTRY_RE.sub(_sub, text)
 
 
@@ -151,11 +151,11 @@ def _reflow_reference_entries(text: str,
 class CitationReport:
     """Отчёт о цитировании ответа чата — контракт для логов и API `stats`."""
 
-    repaired: list[str] = field(default_factory=list)   # «(степень 1)» -> «[1]»
-    dropped: list[str] = field(default_factory=list)    # удалённые маркеры
-    reflowed: list[str] = field(default_factory=list)   # «1. [2]:» -> «1. [2]»
-    cited: list[int] = field(default_factory=list)      # номера [n] в тексте
-    dangling: list[int] = field(default_factory=list)   # [9] при 5 источниках
+    repaired: list[str] = field(default_factory=list)  # «(степень 1)» -> «[1]»
+    dropped: list[str] = field(default_factory=list)  # удалённые маркеры
+    reflowed: list[str] = field(default_factory=list)  # «1. [2]:» -> «1. [2]»
+    cited: list[int] = field(default_factory=list)  # номера [n] в тексте
+    dangling: list[int] = field(default_factory=list)  # [9] при 5 источниках
     # источники нашлись, а в тексте нет ни одного [n]
     uncited: bool = False
     warnings: list[str] = field(default_factory=list)
@@ -239,8 +239,7 @@ def repair_markers(
     return fixed, report
 
 
-def _repair_named_markers(text: str, sources: list[dict[str, Any]],
-                          report: CitationReport) -> str:
+def _repair_named_markers(text: str, sources: list[dict[str, Any]], report: CitationReport) -> str:
     """«(docname lines 47-77)» → `[n]`: номер источника вместо имени файла.
 
     Правила, от строгого к простому:
@@ -286,15 +285,17 @@ def _repair_named_markers(text: str, sources: list[dict[str, Any]],
         if reason == "ambiguous":
             report.warnings.append(
                 f"Ссылка неоднозначна (фрагментов документа в выдаче "
-                f"несколько), удалена: {original}")
+                f"несколько), удалена: {original}"
+            )
         report.dropped.append(original)
         return ""
 
     return _PAREN_RE.sub(_sub, text)
 
 
-def _named_index(content: str, pages: dict[str, int],
-                  by_doc: dict[str, list[int]]) -> tuple[int | None, str | None]:
+def _named_index(
+    content: str, pages: dict[str, int], by_doc: dict[str, list[int]]
+) -> tuple[int | None, str | None]:
     """Номер источника под маркер либо причина отказа.
 
     Причина — `"ambiguous"` (документ в выдаче, но фрагментов несколько) или
@@ -311,10 +312,13 @@ def _named_index(content: str, pages: dict[str, int],
     return None, "unknown"
 
 
-def _reference_line_broken(line: str, source_count: int,
-                           sources: list[dict[str, Any]] | None,
-                           pages: dict[str, int],
-                           by_doc: dict[str, list[int]]) -> bool:
+def _reference_line_broken(
+    line: str,
+    source_count: int,
+    sources: list[dict[str, Any]] | None,
+    pages: dict[str, int],
+    by_doc: dict[str, list[int]],
+) -> bool:
     """Есть ли в строке-записи ссылка, которую не с чем разрешить.
 
     Строка считается негодной, только если разрешимой ссылки в ней НЕТ:
@@ -326,7 +330,7 @@ def _reference_line_broken(line: str, source_count: int,
         content = match.group(1).strip()
         if _MARK_SUFFIX_RE.search(content):
             if not sources:
-                continue   # без списка источников резолвить нечего
+                continue  # без списка источников резолвить нечего
             index, _ = _named_index(content, pages, by_doc)
             if index is not None:
                 return False
@@ -358,11 +362,11 @@ def _drop_broken_reference_lines(
     removed = 0
     for line in text.split("\n"):
         if _REF_LINE_RE.match(line) and _reference_line_broken(
-                line, source_count, sources, pages, by_doc):
+            line, source_count, sources, pages, by_doc
+        ):
             for match in _PAREN_RE.finditer(line):
                 content = match.group(1).strip()
-                if (_MARK_SUFFIX_RE.search(content)
-                        or _marker_numbers(content) is not None):
+                if _MARK_SUFFIX_RE.search(content) or _marker_numbers(content) is not None:
                     report.dropped.append(match.group(0))
             removed += 1
             continue
@@ -373,19 +377,17 @@ def _drop_broken_reference_lines(
 
     result: list[str] = []
     for position, line in enumerate(kept):
-        has_entries = any(_REF_LINE_RE.match(other)
-                          for other in kept[position + 1:])
+        has_entries = any(_REF_LINE_RE.match(other) for other in kept[position + 1 :])
         if _HEADING_RE.match(line) and not has_entries:
-            continue   # «References» остался без единой записи
+            continue  # «References» остался без единой записи
         result.append(line)
     report.warnings.append(
-        "Удалены целые строки блока источников с неразрешимой ссылкой: "
-        f"{removed}")
+        f"Удалены целые строки блока источников с неразрешимой ссылкой: {removed}"
+    )
     return "\n".join(result)
 
 
-def _repair_bare_markers(text: str, sources: list[dict[str, Any]],
-                         report: CitationReport) -> str:
+def _repair_bare_markers(text: str, sources: list[dict[str, Any]], report: CitationReport) -> str:
     """Имя фрагмента БЕЗ скобок → `[n]` (осторожно: это проза).
 
     Переписывается только однозначно опознанный документ — чужое имя в
@@ -414,14 +416,17 @@ def _fill_warnings(report: CitationReport, source_count: int) -> None:
     if report.dropped:
         report.warnings.append(
             "Ответ ссылался на источник, которого нет в списке ("
-            + ", ".join(report.dropped) + " — ссылки убраны). "
-            "Факты из этих мест стоит перепроверить вручную.")
+            + ", ".join(report.dropped)
+            + " — ссылки убраны). "
+            "Факты из этих мест стоит перепроверить вручную."
+        )
     if report.dangling:
         available = f"1..{source_count}" if source_count else "источников нет"
         report.warnings.append(
             f"В ответе есть номера источников вне списка ({available}): "
             + ", ".join(f"[{n}]" for n in report.dangling)
-            + " — на них нельзя сослаться, факты стоит перепроверить.")
+            + " — на них нельзя сослаться, факты стоит перепроверить."
+        )
     # Источники нашлись, а ссылок в тексте нет вообще. Раньше этот случай
     # считался нормой, и пользователь видел голый ответ с «Источники» внизу,
     # не понимая, что проверять ему надо всё.
@@ -429,4 +434,5 @@ def _fill_warnings(report: CitationReport, source_count: int) -> None:
         report.uncited = True
         report.warnings.append(
             f"Ответ без ссылок на источники, хотя найдено {source_count}. "
-            "Факты нужно сверить с источниками вручную.")
+            "Факты нужно сверить с источниками вручную."
+        )

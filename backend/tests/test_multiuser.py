@@ -40,14 +40,20 @@ async def petrov(client, db_engine):
     from app.db.repositories.users import create_research_session, create_user
 
     with sessionmaker(bind=db_engine, expire_on_commit=False)() as db:
-        user = create_user(db, username="petrov", password="petrov-pass-123",
-                           role=Role.researcher,
-                           hashed_password=hash_password("petrov-pass-123"))
+        user = create_user(
+            db,
+            username="petrov",
+            password="petrov-pass-123",
+            role=Role.researcher,
+            hashed_password=hash_password("petrov-pass-123"),
+        )
         session = create_research_session(db, user, "Сессия Петрова")
         db.commit()
         petrov_session_id = session.id
-    return {"headers": await login_headers(client, "petrov", "petrov-pass-123"),
-            "session_id": petrov_session_id}
+    return {
+        "headers": await login_headers(client, "petrov", "petrov-pass-123"),
+        "session_id": petrov_session_id,
+    }
 
 
 @pytest.fixture
@@ -56,19 +62,24 @@ async def ivanov_assets(client, researcher, stub_registry):
     directory = stub_registry.app.documents_dir / "incoming"
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "biomass.md"
-    path.write_text(
-        "# Биомасса\n\nБиомасса измеряется методом GF/F.\n", encoding="utf-8")
+    path.write_text("# Биомасса\n\nБиомасса измеряется методом GF/F.\n", encoding="utf-8")
 
-    session_id = (await client.post("/api/sessions", json={"title": "Личное"},
-                                    headers=researcher)).json()["id"]
-    document = (await client.post(
-        f"/api/sessions/{session_id}/documents/path",
-        json={"path": str(path), "category": "temp_literature"},
-        headers=researcher)).json()
-    project = (await client.post(f"/api/sessions/{session_id}/projects",
-                                 json={"title": "Статья"}, headers=researcher)).json()
-    return {"session_id": session_id, "document_id": document["id"],
-            "project_id": project["id"]}
+    session_id = (
+        await client.post("/api/sessions", json={"title": "Личное"}, headers=researcher)
+    ).json()["id"]
+    document = (
+        await client.post(
+            f"/api/sessions/{session_id}/documents/path",
+            json={"path": str(path), "category": "temp_literature"},
+            headers=researcher,
+        )
+    ).json()
+    project = (
+        await client.post(
+            f"/api/sessions/{session_id}/projects", json={"title": "Статья"}, headers=researcher
+        )
+    ).json()
+    return {"session_id": session_id, "document_id": document["id"], "project_id": project["id"]}
 
 
 async def test_foreign_session_resources_are_404(client, petrov, ivanov_assets) -> None:
@@ -105,14 +116,17 @@ async def test_foreign_session_resources_are_404(client, petrov, ivanov_assets) 
         ("DELETE", f"/api/chat/messages?session_id={session_id}"),
     ]
     for method, url in forbidden:
-        response = await client.request(method, url, headers=headers,
-                                        json={"title": "взлом", "query": "чужое"})
+        response = await client.request(
+            method, url, headers=headers, json={"title": "взлом", "query": "чужое"}
+        )
         assert response.status_code == 404, (
-            f"{method} {url} -> {response.status_code}, ожидался 404")
+            f"{method} {url} -> {response.status_code}, ожидался 404"
+        )
 
 
-async def test_lists_do_not_leak_foreign_sessions(client, researcher, petrov,
-                                                  ivanov_assets) -> None:
+async def test_lists_do_not_leak_foreign_sessions(
+    client, researcher, petrov, ivanov_assets
+) -> None:
     """Выдача исследователя содержит только его сессии."""
     mine = await client.get("/api/sessions", headers=researcher)
     titles = {s["title"] for s in mine.json()}
@@ -122,26 +136,24 @@ async def test_lists_do_not_leak_foreign_sessions(client, researcher, petrov,
     assert {s["id"] for s in petrov_sessions.json()} == {petrov["session_id"]}
 
 
-async def test_chat_history_is_isolated(client, researcher, petrov,
-                                       ivanov_assets) -> None:
+async def test_chat_history_is_isolated(client, researcher, petrov, ivanov_assets) -> None:
     """История переписки Иванова не попадает в выдачу Петрова."""
     session_id = ivanov_assets["session_id"]
 
     # вопрос Иванова: синхронный путь не требует LLM-генерации при кэше,
     # поэтому пишем историю напрямую через быстрый чат-механизм сессии
-    written = await client.post("/api/chat/quick-message",
-                                json={"query": "секретный вопрос"}, headers=researcher)
+    written = await client.post(
+        "/api/chat/quick-message", json={"query": "секретный вопрос"}, headers=researcher
+    )
     assert written.status_code == 201
 
     # у сессии своя история пуста
-    own = await client.get(f"/api/chat/messages?session_id={session_id}",
-                           headers=researcher)
+    own = await client.get(f"/api/chat/messages?session_id={session_id}", headers=researcher)
     assert own.status_code == 200
 
     # а быстрые запросы у каждого свои
     quick_ivanov = await client.get("/api/chat/quick-history", headers=researcher)
-    quick_petrov = await client.get("/api/chat/quick-history",
-                                    headers=petrov["headers"])
+    quick_petrov = await client.get("/api/chat/quick-history", headers=petrov["headers"])
     ivanov_texts = {m["content"] for m in quick_ivanov.json()["messages"]}
     petrov_texts = {m["content"] for m in quick_petrov.json()["messages"]}
     assert "секретный вопрос" in ivanov_texts
@@ -149,7 +161,8 @@ async def test_chat_history_is_isolated(client, researcher, petrov,
 
 
 async def test_admin_sees_foreign_session_but_researcher_does_not(
-    client, admin, petrov, ivanov_assets) -> None:
+    client, admin, petrov, ivanov_assets
+) -> None:
     """Админ видит чужую сессию (для аудита), исследователь — нет."""
     session_id = ivanov_assets["session_id"]
 
@@ -157,13 +170,11 @@ async def test_admin_sees_foreign_session_but_researcher_does_not(
     assert as_admin.status_code == 200
     assert as_admin.json()["owner_username"] == "ivanov"
 
-    as_petrov = await client.get(f"/api/sessions/{session_id}",
-                                 headers=petrov["headers"])
+    as_petrov = await client.get(f"/api/sessions/{session_id}", headers=petrov["headers"])
     assert as_petrov.status_code == 404
 
 
-async def test_global_base_is_managed_by_admin_only(client, admin, researcher,
-                                                   petrov) -> None:
+async def test_global_base_is_managed_by_admin_only(client, admin, researcher, petrov) -> None:
     """Глобальная база — общая для всех, но управляет ею администратор.
 
     Исследователь её читает через поиск по сессии, а вот список и загрузка
@@ -176,6 +187,7 @@ async def test_global_base_is_managed_by_admin_only(client, admin, researcher,
     for headers in (researcher, petrov["headers"]):
         response = await client.get("/api/admin/documents", headers=headers)
         assert response.status_code == 403, response.status_code
+
 
 def _seed_global_document(db, owner_id: str, **kwargs) -> None:
     """Документ в глобальной базе напрямую в БД — индексация тут ни при чём."""
@@ -204,8 +216,7 @@ def _seed_global_document(db, owner_id: str, **kwargs) -> None:
     docs_repo.upsert_document(db, **params)
 
 
-async def test_researcher_reads_global_base_list(client, db, admin, researcher,
-                                                 admin_user) -> None:
+async def test_researcher_reads_global_base_list(client, db, admin, researcher, admin_user) -> None:
     """Исследователь, который не может наполнять базу, должен её видеть.
 
     Иначе он получает в ответе ссылку на источник, которого никогда не видел
@@ -240,12 +251,19 @@ async def test_global_base_list_filters(client, db, admin_user, researcher) -> N
     """Поиск по названию, имени файла и меткам; фильтр по категории."""
     from app.db.models import DocumentCategory
 
-    _seed_global_document(db, admin_user.id, dockey="a", docname="a",
-                          title="Хлорофилл и фотосинтез", filename="a.pdf")
-    _seed_global_document(db, admin_user.id, dockey="b", docname="b",
-                          title="CTD-зонды", filename="b.pdf",
-                          category=DocumentCategory.temp_literature,
-                          tags=["океан"])
+    _seed_global_document(
+        db, admin_user.id, dockey="a", docname="a", title="Хлорофилл и фотосинтез", filename="a.pdf"
+    )
+    _seed_global_document(
+        db,
+        admin_user.id,
+        dockey="b",
+        docname="b",
+        title="CTD-зонды",
+        filename="b.pdf",
+        category=DocumentCategory.temp_literature,
+        tags=["океан"],
+    )
 
     async def titles(**params) -> list[str]:
         response = await client.get("/api/documents", headers=researcher, params=params)
@@ -254,8 +272,8 @@ async def test_global_base_list_filters(client, db, admin_user, researcher) -> N
 
     assert len(await titles()) == 2
     assert await titles(q="хлорофилл") == ["Хлорофилл и фотосинтез"]
-    assert await titles(q="CTD") == ["CTD-зонды"]          # регистр не важен
-    assert await titles(q="океан") == ["CTD-зонды"]          # по меткам
+    assert await titles(q="CTD") == ["CTD-зонды"]  # регистр не важен
+    assert await titles(q="океан") == ["CTD-зонды"]  # по меткам
     assert await titles(q="нетакого") == []
     # категория отсекает второй документ
     assert await titles(category="global_knowledge") == ["Хлорофилл и фотосинтез"]

@@ -30,8 +30,13 @@ from app.services.pqa_profile import (
 )
 
 # Переменные, которые paperqa умеет подставлять в qa-промпт.
-ALLOWED_QA_VARS = {"context", "question", "example_citation", "answer_length",
-                   "prior_answer_prompt"}
+ALLOWED_QA_VARS = {
+    "context",
+    "question",
+    "example_citation",
+    "answer_length",
+    "prior_answer_prompt",
+}
 
 
 def _app(**update: object) -> AppSettings:
@@ -58,8 +63,7 @@ def test_qa_prompt_keeps_required_placeholders() -> None:
     assert "{answer_length}" in qa
 
 
-def test_qa_prompt_passes_paperqa_variable_validation(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_qa_prompt_passes_paperqa_variable_validation(monkeypatch: pytest.MonkeyPatch) -> None:
     """paperqa сам ругается на неизвестные `{переменные}` — пусть ругается здесь."""
     # На машине может висеть одноимённая переменная окружения (AGENT=1):
     # pydantic-settings читает её как поле `agent` и ломает конструирование.
@@ -70,8 +74,7 @@ def test_qa_prompt_passes_paperqa_variable_validation(
     PqaSettings(qa=qa)  # ValueError, если переменные лишние
 
 
-def test_qa_prompt_falls_back_when_default_changes(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_qa_prompt_falls_back_when_default_changes(monkeypatch: pytest.MonkeyPatch) -> None:
     class _StubPromptSettings:
         def __init__(self) -> None:
             self.qa = "Context: {context}\nAnswer ({answer_length}):"
@@ -216,8 +219,7 @@ def test_min_relevance_score_drives_paperqa_cutoff() -> None:
 
 
 # ------------------------------------------------------------------ кэш эмбеддингов
-def test_embedding_model_cached_reuse(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_embedding_model_cached_reuse(monkeypatch: pytest.MonkeyPatch) -> None:
     """Повторный вызов `_cached_embedding_model` с теми же аргументами
     не перезагружает модель с диска (lru_cache срабатывает).
 
@@ -234,20 +236,16 @@ def test_embedding_model_cached_reuse(
         calls.append((embedding, kwargs))
         return fake_model
 
-    monkeypatch.setattr(
-        "lmi.embeddings.embedding_model_factory", _fake_factory)
+    monkeypatch.setattr("lmi.embeddings.embedding_model_factory", _fake_factory)
 
     # Очищаем kэш перед тестом, чтобы не зависеть от других тестов
     pqa_profile._cached_embedding_model.cache_clear()
 
-    model1 = pqa_profile._cached_embedding_model("st-multi-qa-MiniLM-L6-cos-v1",
-                                                 "{}")
-    model2 = pqa_profile._cached_embedding_model("st-multi-qa-MiniLM-L6-cos-v1",
-                                                 "{}")
+    model1 = pqa_profile._cached_embedding_model("st-multi-qa-MiniLM-L6-cos-v1", "{}")
+    model2 = pqa_profile._cached_embedding_model("st-multi-qa-MiniLM-L6-cos-v1", "{}")
 
     assert model1 is model2 is fake_model
-    assert len(calls) == 1, (
-        f"fabrik должен быть вызван 1 раз, а вызван {len(calls)}")
+    assert len(calls) == 1, f"fabrik должен быть вызван 1 раз, а вызван {len(calls)}"
 
     # Другая модель — другой кэш-слот, фабрика вызывается повторно
     model3 = pqa_profile._cached_embedding_model("other-model", "{}")
@@ -258,8 +256,7 @@ def test_embedding_model_cached_reuse(
 
 
 # ------------------------------------------------------------------ метрика загрузки модели эмбеддингов
-def test_embedding_model_load_count_metric(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_embedding_model_load_count_metric(monkeypatch: pytest.MonkeyPatch) -> None:
     """2.4.2 Метрика загрузки модели эмбеддингов.
 
     `embedding_model_load_count()` должна увеличиваться только при реальной
@@ -275,8 +272,7 @@ def test_embedding_model_load_count_metric(
         calls.append((embedding, kwargs))
         return fake_model
 
-    monkeypatch.setattr(
-        "lmi.embeddings.embedding_model_factory", _fake_factory)
+    monkeypatch.setattr("lmi.embeddings.embedding_model_factory", _fake_factory)
 
     pqa_profile._cached_embedding_model.cache_clear()
     # Сбрасываем счётчик метрики (глобальная переменная модуля)

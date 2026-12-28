@@ -55,15 +55,19 @@ WEIGHT_SESSION_MISC = 0.6
 WEIGHT_GLOBAL = 0.4
 WEIGHT_GLOBAL_IN_PROJECT_FOCUS = 0.1  # глобальная база почти не мешает проекту
 
-PROJECT_CATEGORIES = frozenset({
-    DocumentCategory.project_draft.value,
-    DocumentCategory.project_data.value,
-})
-SESSION_MISC_CATEGORIES = frozenset({
-    DocumentCategory.temp_literature.value,
-    DocumentCategory.notes.value,
-    DocumentCategory.supplementary.value,
-})
+PROJECT_CATEGORIES = frozenset(
+    {
+        DocumentCategory.project_draft.value,
+        DocumentCategory.project_data.value,
+    }
+)
+SESSION_MISC_CATEGORIES = frozenset(
+    {
+        DocumentCategory.temp_literature.value,
+        DocumentCategory.notes.value,
+        DocumentCategory.supplementary.value,
+    }
+)
 
 # Бонусы и штрафы (детерминированные константы, не «коэффициенты под настроение»).
 TAG_MATCH_BONUS = 0.10
@@ -82,10 +86,47 @@ _WORD_RE = re.compile(r"[\w\-]+", re.UNICODE)
 # Русские падежные окончания, которые достаточно срезать, чтобы «Баренцево» и
 # «Баренцеве» стали одним словом. Полноценный стеммер тянет за собой словари и
 # сеть, а контур работает оффлайн — поэтому лёгкое усечение хвоста.
-_ENDINGS = ("иями", "ями", "ами", "ыми", "иях", "ях", "ией", "ей", "ий",
-            "ый", "ая", "ое", "ые", "ой", "ов", "ев", "ам", "ям", "ах", "ях",
-            "ию", "ью", "ия", "ья", "ов", "ем", "ом", "им", "ым", "у", "ю",
-            "я", "а", "о", "е", "и", "ы", "ь", "й")
+_ENDINGS = (
+    "иями",
+    "ями",
+    "ами",
+    "ыми",
+    "иях",
+    "ях",
+    "ией",
+    "ей",
+    "ий",
+    "ый",
+    "ая",
+    "ое",
+    "ые",
+    "ой",
+    "ов",
+    "ев",
+    "ам",
+    "ям",
+    "ах",
+    "ях",
+    "ию",
+    "ью",
+    "ия",
+    "ья",
+    "ов",
+    "ем",
+    "ом",
+    "им",
+    "ым",
+    "у",
+    "ю",
+    "я",
+    "а",
+    "о",
+    "е",
+    "и",
+    "ы",
+    "ь",
+    "й",
+)
 _MIN_STEM = 4
 
 
@@ -143,23 +184,28 @@ class DocumentCatalog:
         self.by_dockey[meta.dockey] = meta
 
     @classmethod
-    def from_rows(cls, rows: Iterable[Any],
-                  projects_by_document: dict[str, set[str]] | None = None,
-                  ) -> DocumentCatalog:
+    def from_rows(
+        cls,
+        rows: Iterable[Any],
+        projects_by_document: dict[str, set[str]] | None = None,
+    ) -> DocumentCatalog:
         catalog = cls()
         for row in rows:
             dockey = getattr(row, "dockey", None)
             if not dockey:
                 continue
-            catalog.update(DocumentMeta(
-                dockey=str(dockey),
-                title=getattr(row, "title", None),
-                category=getattr(getattr(row, "category", None), "value", None),
-                tags=tuple(getattr(row, "tags", None) or ()),
-                session_id=getattr(row, "session_id", None),
-                linked_projects=tuple(sorted((projects_by_document or {}).get(
-                    str(dockey), set()))),
-            ))
+            catalog.update(
+                DocumentMeta(
+                    dockey=str(dockey),
+                    title=getattr(row, "title", None),
+                    category=getattr(getattr(row, "category", None), "value", None),
+                    tags=tuple(getattr(row, "tags", None) or ()),
+                    session_id=getattr(row, "session_id", None),
+                    linked_projects=tuple(
+                        sorted((projects_by_document or {}).get(str(dockey), set()))
+                    ),
+                )
+            )
         return catalog
 
     def __len__(self) -> int:
@@ -194,20 +240,21 @@ class Candidate:
 
     @property
     def marker(self) -> str:
-        return SOURCE_MARK[SourceKind.GLOBAL if self.scope is SourceScope.GLOBAL
-                           else SourceKind.SESSION]
+        return SOURCE_MARK[
+            SourceKind.GLOBAL if self.scope is SourceScope.GLOBAL else SourceKind.SESSION
+        ]
 
 
-def category_weight(category: str | None, scope: SourceScope,
-                     *, mode: SearchMode, project_linked: bool = False) -> float:
+def category_weight(
+    category: str | None, scope: SourceScope, *, mode: SearchMode, project_linked: bool = False
+) -> float:
     """Вес источника по категории и режиму поиска."""
     if mode is SearchMode.global_only:
         return WEIGHT_GLOBAL if scope is SourceScope.GLOBAL else 0.0
     if mode is SearchMode.session_only and scope is SourceScope.GLOBAL:
         return 0.0
     if scope is SourceScope.GLOBAL:
-        return (WEIGHT_GLOBAL_IN_PROJECT_FOCUS if mode is SearchMode.project_focus
-                else WEIGHT_GLOBAL)
+        return WEIGHT_GLOBAL_IN_PROJECT_FOCUS if mode is SearchMode.project_focus else WEIGHT_GLOBAL
 
     if project_linked:
         return WEIGHT_PROJECT
@@ -218,8 +265,13 @@ def category_weight(category: str | None, scope: SourceScope,
     return WEIGHT_SESSION_MISC
 
 
-def is_allowed(candidate_category: str | None, scope: SourceScope, *,
-               mode: SearchMode, project_linked: bool = False) -> bool:
+def is_allowed(
+    candidate_category: str | None,
+    scope: SourceScope,
+    *,
+    mode: SearchMode,
+    project_linked: bool = False,
+) -> bool:
     """Отсев кандидатов, которые не должны попасть в выдачу режима."""
     if mode is SearchMode.global_only:
         return scope is SourceScope.GLOBAL
@@ -232,13 +284,12 @@ def is_allowed(candidate_category: str | None, scope: SourceScope, *,
     return True  # hybrid
 
 
-def score_candidate(candidate: Candidate, *, mode: SearchMode,
-                    query_tokens: set[str]) -> None:
+def score_candidate(candidate: Candidate, *, mode: SearchMode, query_tokens: set[str]) -> None:
     """Проставить `priority` и `final_score` (детерминированно)."""
     category = candidate.meta.category
     candidate.priority = category_weight(
-        category, candidate.scope, mode=mode,
-        project_linked=candidate.meta.is_project_linked)
+        category, candidate.scope, mode=mode, project_linked=candidate.meta.is_project_linked
+    )
 
     bonus = 0.0
     if query_tokens:
@@ -250,8 +301,9 @@ def score_candidate(candidate: Candidate, *, mode: SearchMode,
     if candidate.meta.is_project_linked:
         bonus += PROJECT_LINK_BONUS
 
-    candidate.final_score = (candidate.raw_score * candidate.priority
-                             + bonus - candidate.dedup_penalty)
+    candidate.final_score = (
+        candidate.raw_score * candidate.priority + bonus - candidate.dedup_penalty
+    )
     candidate.docname = str(candidate.context.text.doc.docname or "")
 
 
@@ -267,15 +319,21 @@ def _describe(candidate: Candidate) -> dict[str, Any]:
         "category": candidate.meta.category,
         "raw": round(candidate.raw_score, 3),
         "priority": round(candidate.priority, 2),
-        "bonus": round(max(candidate.final_score - candidate.raw_score * candidate.priority
-                           + candidate.dedup_penalty, 0.0), 3),
+        "bonus": round(
+            max(
+                candidate.final_score
+                - candidate.raw_score * candidate.priority
+                + candidate.dedup_penalty,
+                0.0,
+            ),
+            3,
+        ),
         "final": round(candidate.final_score, 3),
         "dockey": (candidate.context.text.doc.dockey or "")[:12],
     }
 
 
-def _log_rerank(kept: Sequence[Candidate], top: Sequence[Candidate],
-                *, k: int, query: str) -> None:
+def _log_rerank(kept: Sequence[Candidate], top: Sequence[Candidate], *, k: int, query: str) -> None:
     """Разбор выдачи: сколько кандидатов, из каких коллекций и с какими весами.
 
     Нужен, чтобы отличить «документ не нашёл retrieval» от «нашёл, но срезал
@@ -290,7 +348,11 @@ def _log_rerank(kept: Sequence[Candidate], top: Sequence[Candidate],
     dropped = [c for c in kept if id(c) not in top_names][:10]
     log.info(
         "fusion: кандидатов=%d (по коллекциям: %s), в выдачу попшло=%d из k=%d | query=%r",
-        len(kept), by_scope or "{}", len(top), k, query[:120],
+        len(kept),
+        by_scope or "{}",
+        len(top),
+        k,
+        query[:120],
     )
     for candidate in top[:k]:
         log.info("fusion: ВЫБРАН %s", _describe(candidate))
@@ -340,8 +402,12 @@ def merge_and_rerank(
         if min_relevance > 0 and candidate.raw_score / 10.0 < min_relevance:
             filtered_by_relevance += 1
             continue
-        if not is_allowed(candidate.meta.category, candidate.scope, mode=mode,
-                          project_linked=candidate.meta.is_project_linked):
+        if not is_allowed(
+            candidate.meta.category,
+            candidate.scope,
+            mode=mode,
+            project_linked=candidate.meta.is_project_linked,
+        ):
             filtered_by_scope += 1
             continue
         score_candidate(candidate, mode=mode, query_tokens=query_tokens)
@@ -358,8 +424,13 @@ def merge_and_rerank(
     log.info(
         "fusion: фильтрация чанков: всего=%d, по релевантности=%d (порог %.2f), "
         "по scope/категории=%d, осталось=%d, выбрано top-%d",
-        len(candidates), filtered_by_relevance, min_relevance,
-        filtered_by_scope, len(kept), len(top))
+        len(candidates),
+        filtered_by_relevance,
+        min_relevance,
+        filtered_by_scope,
+        len(kept),
+        len(top),
+    )
 
     _log_rerank(kept, top, k=k, query=query)
 
@@ -371,8 +442,7 @@ def merge_and_rerank(
     return top
 
 
-def _limit_per_document(kept: list[Candidate], k: int,
-                         max_per_document: int) -> list[Candidate]:
+def _limit_per_document(kept: list[Candidate], k: int, max_per_document: int) -> list[Candidate]:
     """Оставить не больше `max_per_document` лучших фрагментов каждого документа."""
     if max_per_document <= 0:
         return kept[:k]
@@ -405,36 +475,38 @@ def _apply_document_decay(top: list[Candidate], query: str) -> list[Candidate]:
         count = seen.get(candidate.dockey, 0)
         seen[candidate.dockey] = count + 1
         if count:
-            candidate.final_score *= SAME_DOCUMENT_DECAY ** count
+            candidate.final_score *= SAME_DOCUMENT_DECAY**count
     return top
 
 
 def _sort_key(candidate: Candidate) -> tuple:
     """Полностью детерминированный ключ сортировки."""
-    return (-candidate.final_score, candidate.dockey, candidate.name or "",
-            candidate.text[:40])
+    return (-candidate.final_score, candidate.dockey, candidate.name or "", candidate.text[:40])
 
 
 # --------------------------------------------------------------------------- сборка
-def build_candidates(contexts: Iterable[Context], scope: SourceScope,
-                     catalog: DocumentCatalog) -> list[Candidate]:
+def build_candidates(
+    contexts: Iterable[Context], scope: SourceScope, catalog: DocumentCatalog
+) -> list[Candidate]:
     result: list[Candidate] = []
     for ctx in contexts or []:
         dockey = str(ctx.text.doc.dockey)
-        result.append(Candidate(
-            context=ctx,
-            scope=scope,
-            meta=catalog.get(dockey),
-            raw_score=float(ctx.score or 0.0),
-        ))
+        result.append(
+            Candidate(
+                context=ctx,
+                scope=scope,
+                meta=catalog.get(dockey),
+                raw_score=float(ctx.score or 0.0),
+            )
+        )
     return result
 
 
 def to_pqa_session(question: str, candidates: Sequence[Candidate]) -> PQASession:
     """Собрать `PQASession` с готовым контекстом — повторный поиск не нужен."""
-    return PQASession(question=question,
-                      contexts=[c.context for c in candidates],
-                      has_successful_answer=None)
+    return PQASession(
+        question=question, contexts=[c.context for c in candidates], has_successful_answer=None
+    )
 
 
 def source_dict(candidate: Candidate, index: int) -> dict[str, Any]:
@@ -482,8 +554,10 @@ def format_reference(candidate: Candidate, index: int) -> str:
     if scope == "global":
         label = str(candidate.context.text.doc.citation or candidate.docname)
     else:
-        label = (f"{candidate.meta.title or candidate.docname} "
-                 f"({candidate.meta.category or 'без категории'})")
+        label = (
+            f"{candidate.meta.title or candidate.docname} "
+            f"({candidate.meta.category or 'без категории'})"
+        )
     return build_reference(candidate.marker, index, label)
 
 
@@ -495,8 +569,10 @@ def reference_from_source(source: dict[str, Any]) -> str:
     if scope == "global":
         label = str(source.get("citation") or source.get("docname") or "")
     else:
-        label = (f"{source.get('title') or source.get('docname') or ''} "
-                 f"({source.get('category') or 'без категории'})")
+        label = (
+            f"{source.get('title') or source.get('docname') or ''} "
+            f"({source.get('category') or 'без категории'})"
+        )
     return build_reference(marker, int(source.get("index") or 0), label)
 
 
@@ -512,8 +588,7 @@ def chunks_from_candidates(candidates: Sequence[Candidate]) -> list[ScoredChunk]
             citation=str(candidate.context.text.doc.citation or ""),
             title=candidate.meta.title,
             name=candidate.name,
-            kind=SourceKind.GLOBAL if candidate.scope is SourceScope.GLOBAL
-            else SourceKind.SESSION,
+            kind=SourceKind.GLOBAL if candidate.scope is SourceScope.GLOBAL else SourceKind.SESSION,
             chunk_index=index,
         )
         for index, candidate in enumerate(candidates)

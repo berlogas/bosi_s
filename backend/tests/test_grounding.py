@@ -21,9 +21,11 @@ from app.services.grounding import (
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-REAL_DOC = (PROJECT_ROOT
-            / "data/sessions/f28a4402-daca-411c-bfc1-9e591adca5b0"
-            / "uploads/2b319e4a_ekaterina_alekseevna_context.md")
+REAL_DOC = (
+    PROJECT_ROOT
+    / "data/sessions/f28a4402-daca-411c-bfc1-9e591adca5b0"
+    / "uploads/2b319e4a_ekaterina_alekseevna_context.md"
+)
 
 
 # ------------------------------------------------------------------ извлечение
@@ -64,8 +66,7 @@ def test_mentions_are_deduplicated() -> None:
 
 # ------------------------------------------------------------------ сверка
 def test_fabricated_entity_is_flagged() -> None:
-    context = ["Екатерина родилась в Штеттине в 1729 году и взошла на престол "
-               "в 1762 году."]
+    context = ["Екатерина родилась в Штеттине в 1729 году и взошла на престол в 1762 году."]
     answer = "Она была дочерью Петра I и супругой Александра I."
 
     report = check_grounding(answer, context)
@@ -77,8 +78,7 @@ def test_fabricated_entity_is_flagged() -> None:
 
 
 def test_fact_present_in_context_is_grounded() -> None:
-    context = ["Екатерина II родилась в Штеттине в 1729 году и пригласила "
-               "Вольтера в Россию."]
+    context = ["Екатерина II родилась в Штеттине в 1729 году и пригласила Вольтера в Россию."]
     answer = "Екатерина II родилась в 1729 году и переписывалась с Вольтером."
 
     report = check_grounding(answer, context)
@@ -118,13 +118,11 @@ def test_no_context_skips_the_check_with_warning() -> None:
 
 
 def test_report_serializes_for_stats() -> None:
-    report = check_grounding("Наполеон победил в 1812 году",
-                             ["Крым присоединён в 1783 году."])
+    report = check_grounding("Наполеон победил в 1812 году", ["Крым присоединён в 1783 году."])
 
     payload = report.to_dict()
 
-    assert set(payload) == {"ok", "checked", "grounded", "ratio",
-                            "ungrounded", "warnings"}
+    assert set(payload) == {"ok", "checked", "grounded", "ratio", "ungrounded", "warnings"}
     assert payload["ok"] is False
     assert payload["ratio"] < 1.0
     assert isinstance(GroundingReport(), GroundingReport)
@@ -143,8 +141,10 @@ def test_real_defective_answer_is_caught() -> None:
 
         pytest.skip("нет выгрузки документа (data/ не в репозитории)")
     context = [REAL_DOC.read_text(encoding="utf-8")]
-    answer = ("Екатерина Алексеевна была дочерью Петра I, супругой Александра I; "
-              "Наполеон предлагал ей союз. Она упорядочила управление в 1775 году.")
+    answer = (
+        "Екатерина Алексеевна была дочерью Петра I, супругой Александра I; "
+        "Наполеон предлагал ей союз. Она упорядочила управление в 1775 году."
+    )
 
     report = check_grounding(answer, context)
 
@@ -174,6 +174,7 @@ def test_mixed_script_name_is_grounded() -> None:
     """
     report = check_grounding(
         "Фаворитом был Григория Орлов, а ещё Мария Фёдоровна.",
-        ["Григорий Орлов — мой фаворит, помог мне взойти на престол."])
+        ["Григорий Орлов — мой фаворит, помог мне взойти на престол."],
+    )
 
     assert report.ungrounded == ["Мария Фёдоровна"]

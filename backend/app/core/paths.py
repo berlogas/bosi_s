@@ -77,9 +77,9 @@ def relativize(text: str, root: str) -> str | None:
     if _same_prefix(norm_path_text, norm_root):
         return ""
     prefix = norm_root + "/"
-    head = norm_path_text[:len(prefix)]
+    head = norm_path_text[: len(prefix)]
     if _same_prefix(head, prefix):
-        return norm_path_text[len(prefix):]
+        return norm_path_text[len(prefix) :]
     return None
 
 

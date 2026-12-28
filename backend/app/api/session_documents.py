@@ -71,23 +71,33 @@ from app.services.types import DocStatus, DocumentRef
 
 log = logging.getLogger("boasi.api.session_documents")
 
-router = APIRouter(prefix="/api/sessions", tags=["session-documents"],
-                   dependencies=[Depends(require_researcher)])
+router = APIRouter(
+    prefix="/api/sessions", tags=["session-documents"], dependencies=[Depends(require_researcher)]
+)
 
 
 def _meta(request: Request) -> dict[str, str | None]:
-    return {"ip": request.client.host if request.client else None,
-            "user_agent": request.headers.get("user-agent")}
+    return {
+        "ip": request.client.host if request.client else None,
+        "user_agent": request.headers.get("user-agent"),
+    }
 
 
 def _service(session_id: str) -> Any:
     return get_registry().session_service(session_id)
 
 
-def _register(db: Session, *, session_id: str, owner_user_id: str,
-                    added_by: str, ref: DocumentRef,
-                    category: DocumentCategory, tags: list[str] | None,
-                    source: str | None) -> Document:
+def _register(
+    db: Session,
+    *,
+    session_id: str,
+    owner_user_id: str,
+    added_by: str,
+    ref: DocumentRef,
+    category: DocumentCategory,
+    tags: list[str] | None,
+    source: str | None,
+) -> Document:
     """Зеркалим `DocumentRef` в таблицу `documents`.
 
     Принимает простые идентификаторы, а не ORM-объекты: вызывается и из
@@ -98,8 +108,7 @@ def _register(db: Session, *, session_id: str, owner_user_id: str,
         dockey=ref.dockey,
         docname=ref.docname or "",
         title=ref.title or ref.docname,
-        filename=ref.filename or (os.path.basename(ref.path) if ref.path
-                                   else (ref.docname or "")),
+        filename=ref.filename or (os.path.basename(ref.path) if ref.path else (ref.docname or "")),
         path=ref.path,
         url=ref.url,
         mime=None,
@@ -121,10 +130,12 @@ def _register(db: Session, *, session_id: str, owner_user_id: str,
 
 # --------------------------------------------------------------------------- чтение
 @router.get("/{session_id}/documents", response_model=list[DocumentOut])
-def list_session_documents(session_id: str, user: User = Depends(get_current_user),
-                           db: Session = Depends(get_db),
-                           category: DocumentCategory | None = None
-                           ) -> list[DocumentOut]:
+def list_session_documents(
+    session_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    category: DocumentCategory | None = None,
+) -> list[DocumentOut]:
     """Документы сессии.
 
     Через `document_from_row`, а не ORM напрямую: в DTO поле называется
@@ -133,9 +144,10 @@ def list_session_documents(session_id: str, user: User = Depends(get_current_use
     """
     session = get_owned_session(db, session_id, user)
     touch_session(db, session)
-    return [document_from_row(document)
-            for document in docs_repo.list_documents(db, session_id=session.id,
-                                                      category=category)]
+    return [
+        document_from_row(document)
+        for document in docs_repo.list_documents(db, session_id=session.id, category=category)
+    ]
 
 
 # --------------------------------------------------------------------------- запись
@@ -162,43 +174,60 @@ async def upload_documents(
 
     tag_list = [t.strip() for t in tags.split(",") if t.strip()]
     total_bytes = sum(getattr(f, "size", 0) or 0 for f in files)
-    docs_repo.check_document_limits(db, session.id,
-                                    incoming_count=len(files),
-                                    incoming_bytes=total_bytes)
+    docs_repo.check_document_limits(
+        db, session.id, incoming_count=len(files), incoming_bytes=total_bytes
+    )
 
     # сервис читает UploadFile сам, поэтому передаём их как есть
     service = _service(session.id)
     staged, stage_failed = await service.stage_uploads(files, session.id)
     if replace:
         await drop_replaced_documents(
-            db, service, session_id=session.id,
-            names=[name for _, name in staged])
-    result = await service.index_staged(
-        staged, category=category.value, session_id=session.id)
+            db, service, session_id=session.id, names=[name for _, name in staged]
+        )
+    result = await service.index_staged(staged, category=category.value, session_id=session.id)
     result.failed = stage_failed + result.failed
 
     registered = 0
     stored: list[DocumentOut] = []
     with atomic(db):
         for ref in result.added:
-            document = _register(db, session_id=session.id, owner_user_id=session.user_id,
-                               added_by=user.id, ref=ref, category=category,
-                               tags=tag_list, source="upload")
+            document = _register(
+                db,
+                session_id=session.id,
+                owner_user_id=session.user_id,
+                added_by=user.id,
+                ref=ref,
+                category=category,
+                tags=tag_list,
+                source="upload",
+            )
             stored.append(document_from_row(document))
             registered += 1
 
-        touch_session(db, session, action_type="documents.upload",
-                      action_label=f"Загружено документов: {registered}",
-                      snapshot={"tab": "documents"})
-        audit(db, action="session.documents.upload", actor=user, target_type="session",
-              target_id=session.id, **(_meta(request) if request else {}),
-              files=len(files), added=registered, failed=len(result.failed))
+        touch_session(
+            db,
+            session,
+            action_type="documents.upload",
+            action_label=f"Загружено документов: {registered}",
+            snapshot={"tab": "documents"},
+        )
+        audit(
+            db,
+            action="session.documents.upload",
+            actor=user,
+            target_type="session",
+            target_id=session.id,
+            **(_meta(request) if request else {}),
+            files=len(files),
+            added=registered,
+            failed=len(result.failed),
+        )
     # ответ строим по реестру — в нём есть теги и категория, которых нет в DocumentRef
     return DocumentBatchResultOut(
         added=stored,
         duplicates=[document_from_ref(ref) for ref in result.duplicates],
-        failed=[FileFailureOut(name=name, error=error)
-                for name, error in result.failed],
+        failed=[FileFailureOut(name=name, error=error) for name, error in result.failed],
         total=result.total,
     )
 
@@ -234,16 +263,16 @@ async def upload_documents_async(
 
     tag_list = [t.strip() for t in tags.split(",") if t.strip()]
     total_bytes = sum(getattr(f, "size", 0) or 0 for f in files)
-    docs_repo.check_document_limits(db, session.id,
-                                    incoming_count=len(files),
-                                    incoming_bytes=total_bytes)
+    docs_repo.check_document_limits(
+        db, session.id, incoming_count=len(files), incoming_bytes=total_bytes
+    )
 
     service = _service(session.id)
     staged, stage_failed = await service.stage_uploads(files, session.id)
     if replace:
         await drop_replaced_documents(
-            db, service, session_id=session.id,
-            names=[name for _, name in staged])
+            db, service, session_id=session.id, names=[name for _, name in staged]
+        )
     if not staged:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -262,16 +291,22 @@ async def upload_documents_async(
         added: list[dict[str, Any]] = []
         duplicates: list[str] = []
         failed: list[dict[str, str]] = [
-            {"name": name, "error": error} for name, error in stage_failed]
+            {"name": name, "error": error} for name, error in stage_failed
+        ]
 
         total = len(staged)
         for index, (path, name) in enumerate(staged, start=1):
-            tasks.report(task, int(100 * (index - 1) / max(1, total)),
-                          f"файл {index}/{total}: {name}")
+            tasks.report(
+                task, int(100 * (index - 1) / max(1, total)), f"файл {index}/{total}: {name}"
+            )
             try:
                 ref = await service.add_file(
-                    path, category=category_value.value, session_id=target_session_id,
-                    title=Path(name).stem, filename=name)
+                    path,
+                    category=category_value.value,
+                    session_id=target_session_id,
+                    title=Path(name).stem,
+                    filename=name,
+                )
             except Exception as exc:  # один плохой файл не роняет пачку
                 failed.append({"name": name, "error": f"{type(exc).__name__}: {exc}"})
                 continue
@@ -281,29 +316,56 @@ async def upload_documents_async(
             # Реестр — в своей сессии: сессия запроса уже закрыта.
             with session_scope() as task_db:
                 document = _register(
-                    task_db, session_id=target_session_id, owner_user_id=owner_user_id,
-                    added_by=actor_id, ref=ref, category=category_value,
-                    tags=tag_list, source="upload")
-                added.append({"id": document.id, "docname": document.docname,
-                              "chunks": document.chunks_count})
+                    task_db,
+                    session_id=target_session_id,
+                    owner_user_id=owner_user_id,
+                    added_by=actor_id,
+                    ref=ref,
+                    category=category_value,
+                    tags=tag_list,
+                    source="upload",
+                )
+                added.append(
+                    {
+                        "id": document.id,
+                        "docname": document.docname,
+                        "chunks": document.chunks_count,
+                    }
+                )
         tasks.report(task, 100, "готово")
-        return {"added": added, "duplicates": duplicates, "failed": failed,
-                "total": total}
+        return {"added": added, "duplicates": duplicates, "failed": failed, "total": total}
 
-    task = tasks.submit(body, kind="indexing",
-                        title=f"Индексация {len(staged)} файлов",
-                        user_id=user.id, session_id=session.id)
+    task = tasks.submit(
+        body,
+        kind="indexing",
+        title=f"Индексация {len(staged)} файлов",
+        user_id=user.id,
+        session_id=session.id,
+    )
     with atomic(db):
-        touch_session(db, session, action_type="documents.upload",
-                      action_label=f"Индексация {len(staged)} файлов (в фоне)",
-                      snapshot={"tab": "documents"})
-        audit(db, action="session.documents.upload_async", actor=user,
-              target_type="session", target_id=session.id,
-              **(_meta(request) if request else {}),
-              files=len(files), staged=len(staged), task=task.id)
-    return {"task_id": task.id, "total": len(staged),
-            "failed": [{"name": name, "error": error}
-                       for name, error in stage_failed]}
+        touch_session(
+            db,
+            session,
+            action_type="documents.upload",
+            action_label=f"Индексация {len(staged)} файлов (в фоне)",
+            snapshot={"tab": "documents"},
+        )
+        audit(
+            db,
+            action="session.documents.upload_async",
+            actor=user,
+            target_type="session",
+            target_id=session.id,
+            **(_meta(request) if request else {}),
+            files=len(files),
+            staged=len(staged),
+            task=task.id,
+        )
+    return {
+        "task_id": task.id,
+        "total": len(staged),
+        "failed": [{"name": name, "error": error} for name, error in stage_failed],
+    }
 
 
 @router.post("/{session_id}/documents/path", response_model=DocumentOut)
@@ -326,37 +388,52 @@ async def add_document_path(
     if not raw_path:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Не указан путь к файлу")
     # ТЗ (Фаза 9): нельзя выйти за пределы каталога сессии.
-    path = await anyio.to_thread.run_sync(
-        validate_session_import, session_id, raw_path)
+    path = await anyio.to_thread.run_sync(validate_session_import, session_id, raw_path)
 
     category = _parse_category(payload.get("category"))
     tags = _parse_tags(payload.get("tags"))
     force_reindex = bool(payload.get("force_reindex"))
 
     size = await anyio.to_thread.run_sync(lambda: path.stat().st_size)
-    docs_repo.check_document_limits(db, session.id, incoming_count=1,
-                                    incoming_bytes=size)
-    ref = await _service(session.id).add_file(path, category=category.value,
-                                              session_id=session.id,
-                                              force_reindex=force_reindex)
+    docs_repo.check_document_limits(db, session.id, incoming_count=1, incoming_bytes=size)
+    ref = await _service(session.id).add_file(
+        path, category=category.value, session_id=session.id, force_reindex=force_reindex
+    )
     if ref is None:
-        raise HTTPException(status.HTTP_409_CONFLICT,
-                            "Документ уже есть в индексе (дедуп по содержимому). "
-                            "Для переиндексации укажите force_reindex.")
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Документ уже есть в индексе (дедуп по содержимому). "
+            "Для переиндексации укажите force_reindex.",
+        )
     with atomic(db):
-        document = _register(db, session_id=session.id, owner_user_id=session.user_id,
-                           added_by=user.id, ref=ref, category=category,
-                           tags=tags, source="path")
-        touch_session(db, session, action_type="documents.add",
-                      action_label=f"Добавлен документ: {ref.title or ref.docname}",
-                      snapshot={"tab": "documents"})
+        document = _register(
+            db,
+            session_id=session.id,
+            owner_user_id=session.user_id,
+            added_by=user.id,
+            ref=ref,
+            category=category,
+            tags=tags,
+            source="path",
+        )
+        touch_session(
+            db,
+            session,
+            action_type="documents.add",
+            action_label=f"Добавлен документ: {ref.title or ref.docname}",
+            snapshot={"tab": "documents"},
+        )
     return document_from_row(document)
 
 
 @router.patch("/{session_id}/documents/{document_id}", response_model=DocumentOut)
-def update_document(session_id: str, document_id: str, payload: DocumentPatch,
-                    user: User = Depends(get_current_user),
-                    db: Session = Depends(get_db)) -> DocumentOut:
+def update_document(
+    session_id: str,
+    document_id: str,
+    payload: DocumentPatch,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DocumentOut:
     session = get_owned_session(db, session_id, user)
     ensure_writable(session)
 
@@ -366,19 +443,28 @@ def update_document(session_id: str, document_id: str, payload: DocumentPatch,
 
     with atomic(db):
         updated = docs_repo.update_document(
-            db, document_id, title=payload.title,
+            db,
+            document_id,
+            title=payload.title,
             category=_parse_category(payload.category) if payload.category else None,
             tags=payload.tags,
         )
-        touch_session(db, session, action_type="documents.update",
-                      action_label=f"Обновлён документ: {updated.title}")
+        touch_session(
+            db,
+            session,
+            action_type="documents.update",
+            action_label=f"Обновлён документ: {updated.title}",
+        )
     return document_from_row(updated)
 
 
 @router.delete("/{session_id}/documents/{document_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_document(session_id: str, document_id: str,
-                          user: User = Depends(get_current_user),
-                          db: Session = Depends(get_db)) -> None:
+async def delete_document(
+    session_id: str,
+    document_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
     session = get_owned_session(db, session_id, user)
     ensure_writable(session)
 
@@ -392,30 +478,43 @@ async def delete_document(session_id: str, document_id: str,
     path = document.path or ""
     with atomic(db):
         docs_repo.delete_document_row(db, document_id)
-        touch_session(db, session, action_type="documents.delete",
-                      action_label=f"Удалён документ: {document.title}",
-                      snapshot={"tab": "documents"})
+        touch_session(
+            db,
+            session,
+            action_type="documents.delete",
+            action_label=f"Удалён документ: {document.title}",
+            snapshot={"tab": "documents"},
+        )
     # Файл документа убираем из диска — только если он внутри каталога сессии (D12).
     remove_files(owned_paths(session.id, [path]))
 
 
 @router.post("/{session_id}/documents/restore", response_model=dict)
-async def restore_index(session_id: str, user: User = Depends(get_current_user),
-                        db: Session = Depends(get_db)) -> dict[str, int]:
+async def restore_index(
+    session_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict[str, int]:
     """Пересобрать `Docs` сессии из БД (после рестарта контейнера)."""
     session = get_owned_session(db, session_id, user)
     restored, stale = await _service(session.id).restore_state(force=True)
-    touch_session(db, session, action_type="documents.restore",
-                  action_label="Индекс восстановлен из БД")
+    touch_session(
+        db, session, action_type="documents.restore", action_label="Индекс восстановлен из БД"
+    )
     return {"restored": restored, "stale": stale}
 
 
 # --------------------------------------------------------------------------- связи
-@router.post("/{session_id}/documents/{document_id}/links",
-             response_model=DocumentLinkOut, status_code=status.HTTP_201_CREATED)
-def create_link(session_id: str, document_id: str, payload: DocumentLinkIn,
-                user: User = Depends(get_current_user),
-                db: Session = Depends(get_db)) -> DocumentLinkOut:
+@router.post(
+    "/{session_id}/documents/{document_id}/links",
+    response_model=DocumentLinkOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_link(
+    session_id: str,
+    document_id: str,
+    payload: DocumentLinkIn,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DocumentLinkOut:
     """Связать документ с проектом или с другим документом (cites/supports/…)."""
     session = get_owned_session(db, session_id, user)
     ensure_writable(session)
@@ -435,22 +534,27 @@ def create_link(session_id: str, document_id: str, payload: DocumentLinkIn,
             relation=_parse_relation(payload.relation),
             note=payload.note,
         )
-        touch_session(db, session, action_type="documents.link",
-                      action_label=f"Связь: {payload.relation}")
+        touch_session(
+            db, session, action_type="documents.link", action_label=f"Связь: {payload.relation}"
+        )
     return link_out(link)
 
 
 @router.get("/{session_id}/documents/links", response_model=list[DocumentLinkOut])
-def list_links(session_id: str, user: User = Depends(get_current_user),
-               db: Session = Depends(get_db)) -> list[DocumentLinkOut]:
+def list_links(
+    session_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> list[DocumentLinkOut]:
     session = get_owned_session(db, session_id, user)
     return [link_out(link) for link in docs_repo.list_links(db, session_id=session.id)]
 
 
-@router.delete("/{session_id}/documents/links/{link_id}",
-               status_code=status.HTTP_204_NO_CONTENT)
-def delete_link(session_id: str, link_id: str, user: User = Depends(get_current_user),
-                db: Session = Depends(get_db)) -> None:
+@router.delete("/{session_id}/documents/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_link(
+    session_id: str,
+    link_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
     session = get_owned_session(db, session_id, user)
     ensure_writable(session)
     if not docs_repo.unlink_document(db, link_id):
@@ -468,8 +572,9 @@ def _ensure_session_category(category: DocumentCategory) -> DocumentCategory:
     return category
 
 
-def _parse_category(value: Any, default: DocumentCategory = DocumentCategory.temp_literature
-                    ) -> DocumentCategory:
+def _parse_category(
+    value: Any, default: DocumentCategory = DocumentCategory.temp_literature
+) -> DocumentCategory:
     """Категория из запроса; пустое значение -> категория по умолчанию.
 
     `global_knowledge` — категория только глобальной базы знаний: документ с
@@ -507,8 +612,9 @@ def _parse_role(value: str | None) -> ProjectDocRole | None:
     try:
         return ProjectDocRole(value)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"Неизвестная роль документа: {value}") from exc
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"Неизвестная роль документа: {value}"
+        ) from exc
 
 
 def _parse_relation(value: str | None) -> RelationType:
@@ -516,5 +622,6 @@ def _parse_relation(value: str | None) -> RelationType:
     try:
         return RelationType(value or "cites")
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            f"Неизвестный тип связи: {value}") from exc
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"Неизвестный тип связи: {value}"
+        ) from exc

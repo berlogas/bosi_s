@@ -348,6 +348,7 @@ class SuggestionsResponse(BaseModel):
     suggestions: list[str] = Field(default_factory=list)
     query: str = ""
 
+
 # --------------------------------------------------------------------------- projects
 class ProjectSectionOut(BaseModel):
     name: str
@@ -686,17 +687,15 @@ class InboxStatusOut(BaseModel):
     busy: bool
 
 
-
-
 class InboxScanResultOut(BaseModel):
     run: InboxRunOut
     inbox_dir: str
 
+
 class ReindexRequest(BaseModel):
     """Параметры переиндексации."""
 
-    drop_embeddings: bool = Field(default=True,
-                                  description="Пересчитать эмбеддинги заново")
+    drop_embeddings: bool = Field(default=True, description="Пересчитать эмбеддинги заново")
 
 
 class ReindexResultOut(BaseModel):

@@ -50,7 +50,6 @@ BOM = chr(0xFEFF)
 NEWLINE = chr(10)
 
 
-
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 
@@ -242,8 +241,8 @@ def reset_state(
         raise ConflictError(f"Неизвестный scope: {payload.scope}")
     if payload.confirm.strip() != expected:
         raise ConflictError(
-            f"Неверная фраза подтверждения. Для scope={payload.scope} нужно: "
-            f"{expected!r}")
+            f"Неверная фраза подтверждения. Для scope={payload.scope} нужно: {expected!r}"
+        )
     result = run_reset(
         payload.scope,
         dry_run=False,
@@ -292,11 +291,13 @@ async def create_backup(
     if not plan.db_exists:
         raise ConflictError(
             "База данных не найдена — копия получится без данных. "
-            "Проверьте, что платформа видит свой каталог данных.")
+            "Проверьте, что платформа видит свой каталог данных."
+        )
     if plan.free_bytes is not None and plan.free_bytes < plan.estimated_bytes:
         raise ConflictError(
             f"Не хватает места: свободно {plan.free_human}, "
-            f"копия займёт около {plan.estimated_human}")
+            f"копия займёт около {plan.estimated_human}"
+        )
 
     keep = payload.keep
     actor_id = actor.id
@@ -318,7 +319,9 @@ async def create_backup(
                 # время копирования, хотя файл в итоге создавался.
                 result = await asyncio.to_thread(
                     backup_service.run_backup,
-                    keep=keep, actor=None, on_progress=on_progress,
+                    keep=keep,
+                    actor=None,
+                    on_progress=on_progress,
                 )
             except asyncio.CancelledError:
                 raise
@@ -341,8 +344,7 @@ async def create_backup(
         finally:
             bg_db.close()
 
-    task = tasks.submit(body, kind="backup", title="Резервная копия",
-                        user_id=actor.id)
+    task = tasks.submit(body, kind="backup", title="Резервная копия", user_id=actor.id)
     return {"task_id": task.id}
 
 
@@ -360,8 +362,14 @@ def delete_backup(
         raise ConflictError(str(exc)) from exc
     if not removed:
         raise NotFoundError(f"Копия не найдена: {name}")
-    audit(db, action="admin.backup.delete", actor=actor, target_type="backup",
-          target_id=name, **_client_meta(request))
+    audit(
+        db,
+        action="admin.backup.delete",
+        actor=actor,
+        target_type="backup",
+        target_id=name,
+        **_client_meta(request),
+    )
 
 
 # --------------------------------------------------------------------- inbox
@@ -369,14 +377,21 @@ def _run_out(service: InboxService, db: Session, run: Any) -> InboxRunOut:
     from app.db.models import InboxFile
 
     files = db.scalars(
-        select(InboxFile).where(InboxFile.run_id == run.id)
-        .order_by(InboxFile.rel_path)
+        select(InboxFile).where(InboxFile.run_id == run.id).order_by(InboxFile.rel_path)
     )
     return InboxRunOut(
-        id=run.id, trigger=run.trigger, status=run.status.value,
-        inbox_dir=run.inbox_dir, scanned=run.scanned, indexed=run.indexed,
-        archived=run.archived, rejected=run.rejected, replaced=run.replaced,
-        failed=run.failed, error=run.error, started_at=run.started_at,
+        id=run.id,
+        trigger=run.trigger,
+        status=run.status.value,
+        inbox_dir=run.inbox_dir,
+        scanned=run.scanned,
+        indexed=run.indexed,
+        archived=run.archived,
+        rejected=run.rejected,
+        replaced=run.replaced,
+        failed=run.failed,
+        error=run.error,
+        started_at=run.started_at,
         finished_at=run.finished_at,
         files=[InboxFileOut.model_validate(f) for f in files],
     )
@@ -445,22 +460,28 @@ def audit_export(
 
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";", lineterminator=NEWLINE)
-    writer.writerow(["created_at", "actor_username", "action", "target_type",
-                     "target_id", "ip", "ok", "meta"])
+    writer.writerow(
+        ["created_at", "actor_username", "action", "target_type", "target_id", "ip", "ok", "meta"]
+    )
     for row in rows:
-        writer.writerow([
-            row.created_at.isoformat() if row.created_at else "",
-            row.actor_username or "", row.action, row.target_type or "",
-            row.target_id or "", row.ip or "", "1" if row.ok else "0",
-            json.dumps(row.meta or {}, ensure_ascii=False),
-        ])
+        writer.writerow(
+            [
+                row.created_at.isoformat() if row.created_at else "",
+                row.actor_username or "",
+                row.action,
+                row.target_type or "",
+                row.target_id or "",
+                row.ip or "",
+                "1" if row.ok else "0",
+                json.dumps(row.meta or {}, ensure_ascii=False),
+            ]
+        )
     payload = BOM + buffer.getvalue()
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
     return Response(
         content=payload,
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition":
-                 f'attachment; filename="audit-{stamp}.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="audit-{stamp}.csv"'},
     )
 
 
@@ -486,15 +507,25 @@ async def inbox_scan(
     if not status["exists"]:
         raise NotFoundError(
             f"Папка-приёмник не найдена: {status['inbox_dir']}. "
-            "Проверьте INBOX_DIR и монтирование в docker-compose.yml.")
+            "Проверьте INBOX_DIR и монтирование в docker-compose.yml."
+        )
 
     run = await service.scan(db, get_registry().global_service(), actor)
-    audit(db, action="admin.inbox.scan", actor=actor, target_type="inbox_run",
-          target_id=run.id, **_client_meta(request),
-          scanned=run.scanned, indexed=run.indexed, archived=run.archived,
-          rejected=run.rejected, replaced=run.replaced, failed=run.failed)
-    return {"run": _run_out(service, db, run).model_dump(),
-            "inbox_dir": status["inbox_dir"]}
+    audit(
+        db,
+        action="admin.inbox.scan",
+        actor=actor,
+        target_type="inbox_run",
+        target_id=run.id,
+        **_client_meta(request),
+        scanned=run.scanned,
+        indexed=run.indexed,
+        archived=run.archived,
+        rejected=run.rejected,
+        replaced=run.replaced,
+        failed=run.failed,
+    )
+    return {"run": _run_out(service, db, run).model_dump(), "inbox_dir": status["inbox_dir"]}
 
 
 @router.delete("/inbox/rejected", response_model=dict[str, int])
@@ -505,8 +536,15 @@ def inbox_clear_rejected(
 ) -> dict[str, int]:
     """Очистить каталог `rejected` (причины остаются в журнале прогонов)."""
     removed = InboxService().clear_rejected(db)
-    audit(db, action="admin.inbox.rejected.clear", actor=actor, target_type="inbox",
-          target_id="rejected", **_client_meta(request), removed=removed)
+    audit(
+        db,
+        action="admin.inbox.rejected.clear",
+        actor=actor,
+        target_type="inbox",
+        target_id="rejected",
+        **_client_meta(request),
+        removed=removed,
+    )
     return {"removed": removed}
 
 
@@ -520,6 +558,13 @@ def inbox_clear_journal(
 
     Файлы в библиотеке и в папке inbox не трогаются — только записи в БД."""
     removed = InboxService().clear_journal(db)
-    audit(db, action="admin.inbox.journal.clear", actor=actor, target_type="inbox",
-          target_id="journal", **_client_meta(request), removed=removed)
+    audit(
+        db,
+        action="admin.inbox.journal.clear",
+        actor=actor,
+        target_type="inbox",
+        target_id="journal",
+        **_client_meta(request),
+        removed=removed,
+    )
     return {"removed": removed}

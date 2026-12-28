@@ -65,10 +65,12 @@ class ColumnStats:
     def describe(self) -> str:
         if not self.numbers:
             return f"{self.name}: нет числовых значений"
-        parts = [f"n={self.numbers}",
-                 f"min={_round(self.minimum)}",
-                 f"max={_round(self.maximum)}",
-                 f"среднее={_round(self.mean)}"]
+        parts = [
+            f"n={self.numbers}",
+            f"min={_round(self.minimum)}",
+            f"max={_round(self.maximum)}",
+            f"среднее={_round(self.mean)}",
+        ]
         if self.total is not None:
             parts.append(f"сумма={_round(self.total)}")
         return f"{self.name}: " + ", ".join(parts)
@@ -98,9 +100,17 @@ class DataSummary:
             "filename": self.filename,
             "rows": self.rows,
             "columns": self.columns,
-            "stats": [{"name": s.name, "n": s.numbers, "min": s.minimum,
-                       "max": s.maximum, "mean": s.mean, "total": s.total}
-                      for s in self.stats],
+            "stats": [
+                {
+                    "name": s.name,
+                    "n": s.numbers,
+                    "min": s.minimum,
+                    "max": s.maximum,
+                    "mean": s.mean,
+                    "total": s.total,
+                }
+                for s in self.stats
+            ],
             "sample_rows": self.sample_rows,
             "error": self.error,
         }
@@ -108,17 +118,20 @@ class DataSummary:
     def render(self) -> str:
         """Текст для промпта: компактно, но с числами."""
         if not self.ok:
-            return (f"Данные «{self.title or self.filename}» не читаются "
-                    f"как таблица: {self.error or 'нет строк'}")
+            return (
+                f"Данные «{self.title or self.filename}» не читаются "
+                f"как таблица: {self.error or 'нет строк'}"
+            )
 
-        lines = [f"Таблица «{self.title or self.filename}»: строк {self.rows}, "
-                 f"колонки: {', '.join(self.columns)}"]
+        lines = [
+            f"Таблица «{self.title or self.filename}»: строк {self.rows}, "
+            f"колонки: {', '.join(self.columns)}"
+        ]
         lines += ["  " + s.describe() for s in self.stats if s.numbers]
         if self.sample_rows:
             lines.append("  примеры строк:")
             for row in self.sample_rows:
-                lines.append("    " + "; ".join(
-                    f"{k}={v}" for k, v in row.items()))
+                lines.append("    " + "; ".join(f"{k}={v}" for k, v in row.items()))
         return "\n".join(lines)
 
 
@@ -130,9 +143,13 @@ def _round(value: float | None) -> str | None:
     return f"{value:.4g}"
 
 
-def summarize_file(path: str | Path, *, document_id: str | None = None,
-                   title: str | None = None, max_rows: int = MAX_ROWS_TO_SCAN
-                   ) -> DataSummary:
+def summarize_file(
+    path: str | Path,
+    *,
+    document_id: str | None = None,
+    title: str | None = None,
+    max_rows: int = MAX_ROWS_TO_SCAN,
+) -> DataSummary:
     """Сводка по CSV/TSV-файлу. Ошибки не поднимаются, а попадают в `.error`."""
     file = Path(path)
     summary = DataSummary(
@@ -159,8 +176,7 @@ def summarize_file(path: str | Path, *, document_id: str | None = None,
         return summary
 
     summary.columns = [h.strip() for h in header]
-    accumulators = [ColumnStats(name=h.strip() or f"col{i}")
-                    for i, h in enumerate(summary.columns)]
+    accumulators = [ColumnStats(name=h.strip() or f"col{i}") for i, h in enumerate(summary.columns)]
     rows: list[dict[str, str]] = []
     total_rows = 0
     truncated = False
@@ -173,18 +189,21 @@ def summarize_file(path: str | Path, *, document_id: str | None = None,
             continue
         total_rows += 1
         if len(rows) < MAX_SAMPLE_ROWS:
-            rows.append({summary.columns[i] if i < len(summary.columns)
-                         else f"col{i}": (row[i] if i < len(row) else "")
-                         for i in range(len(summary.columns))})
+            rows.append(
+                {
+                    summary.columns[i] if i < len(summary.columns) else f"col{i}": (
+                        row[i] if i < len(row) else ""
+                    )
+                    for i in range(len(summary.columns))
+                }
+            )
         for i, column in enumerate(accumulators):
             value = _to_number(row[i]) if i < len(row) else None
             if value is None:
                 continue
             column.numbers += 1
-            column.minimum = value if column.minimum is None \
-                else min(column.minimum, value)
-            column.maximum = value if column.maximum is None \
-                else max(column.maximum, value)
+            column.minimum = value if column.minimum is None else min(column.minimum, value)
+            column.maximum = value if column.maximum is None else max(column.maximum, value)
             column.total = (column.total or 0.0) + value
 
     summary.rows = total_rows
@@ -196,23 +215,25 @@ def summarize_file(path: str | Path, *, document_id: str | None = None,
             summary.stats.append(column)
 
     if truncated:
-        log.info("summarize_file: %s прочитан частично (%d строк)",
-                 file.name, max_rows)
+        log.info("summarize_file: %s прочитан частично (%d строк)", file.name, max_rows)
         summary.error = f"прочитано только {max_rows} строк"
     return summary
 
 
-def summarize_documents(documents: Sequence[Any], *, limit: int = 5
-                        ) -> list[DataSummary]:
+def summarize_documents(documents: Sequence[Any], *, limit: int = 5) -> list[DataSummary]:
     """Сводки по документам с ролью `data` (у них есть `path` на диске)."""
     summaries: list[DataSummary] = []
     for document in documents:
         path = getattr(document, "path", None)
         if not path or not looks_tabular(path):
             continue
-        summaries.append(summarize_file(
-            path, document_id=getattr(document, "id", None),
-            title=getattr(document, "title", None)))
+        summaries.append(
+            summarize_file(
+                path,
+                document_id=getattr(document, "id", None),
+                title=getattr(document, "title", None),
+            )
+        )
         if len(summaries) >= limit:
             break
     return summaries

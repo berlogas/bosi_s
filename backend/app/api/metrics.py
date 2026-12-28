@@ -30,8 +30,7 @@ router = APIRouter(prefix="/api", tags=["metrics"])
 STARTED_AT = time.time()
 
 
-def _gauge(name: str, value: Any, labels: dict[str, str] | None = None,
-           help_text: str = "") -> str:
+def _gauge(name: str, value: Any, labels: dict[str, str] | None = None, help_text: str = "") -> str:
     label_str = ""
     if labels:
         parts = ",".join(f'{k}="{v}"' for k, v in sorted(labels.items()))
@@ -40,8 +39,9 @@ def _gauge(name: str, value: Any, labels: dict[str, str] | None = None,
     return f"{head}# TYPE {name} gauge\n{name}{label_str} {value}\n"
 
 
-def _count_gauge(name: str, rows: Iterable[tuple[Any, int]],
-                 label: str, help_text: str) -> list[str]:
+def _count_gauge(
+    name: str, rows: Iterable[tuple[Any, int]], label: str, help_text: str
+) -> list[str]:
     out = [f"# HELP {name} {help_text}", f"# TYPE {name} gauge"]
     for key, value in rows:
         out.append(f'{name}{{{label}="{key}"}} {value}')
@@ -49,8 +49,7 @@ def _count_gauge(name: str, rows: Iterable[tuple[Any, int]],
     return out
 
 
-def _histogram(name: str, values: list[float],
-               help_text: str = "") -> list[str]:
+def _histogram(name: str, values: list[float], help_text: str = "") -> list[str]:
     """Простая гистограмма с фиксированными границами (секунды)."""
     buckets = [1, 5, 15, 60, 180, 600, 1800, 3600]
     out = [f"# HELP {name} {help_text}", f"# TYPE {name} histogram"]
@@ -68,58 +67,84 @@ def _histogram(name: str, values: list[float],
 def collect(db: Session) -> str:
     lines: list[str] = []
 
-    lines.append(_gauge("boasi_uptime_seconds", int(time.time() - STARTED_AT),
-                        help_text="Время работы процесса backend"))
+    lines.append(
+        _gauge(
+            "boasi_uptime_seconds",
+            int(time.time() - STARTED_AT),
+            help_text="Время работы процесса backend",
+        )
+    )
 
     sessions_by_status = db.execute(
-        select(ResearchSession.status, func.count())
-        .group_by(ResearchSession.status)).all()
+        select(ResearchSession.status, func.count()).group_by(ResearchSession.status)
+    ).all()
     lines += _count_gauge(
-        "boasi_sessions", [(getattr(s, "value", str(s)), int(c))
-                           for s, c in sessions_by_status],
-        "status", "Количество исследовательских сессий по статусам")
+        "boasi_sessions",
+        [(getattr(s, "value", str(s)), int(c)) for s, c in sessions_by_status],
+        "status",
+        "Количество исследовательских сессий по статусам",
+    )
 
-    lines.append(_gauge(
-        "boasi_documents_total",
-        int(db.scalar(select(func.count()).select_from(Document)) or 0),
-        help_text="Документы в реестре (сессии + глобальная база)"))
+    lines.append(
+        _gauge(
+            "boasi_documents_total",
+            int(db.scalar(select(func.count()).select_from(Document)) or 0),
+            help_text="Документы в реестре (сессии + глобальная база)",
+        )
+    )
 
     documents_by_category = db.execute(
         select(Document.category, func.count())
         .where(Document.session_id.is_not(None))
-        .group_by(Document.category)).all()
+        .group_by(Document.category)
+    ).all()
     lines += _count_gauge(
         "boasi_session_documents",
         [(getattr(c, "value", str(c)), int(n)) for c, n in documents_by_category],
-        "category", "Документы сессий по категориям")
+        "category",
+        "Документы сессий по категориям",
+    )
 
-    lines.append(_gauge("boasi_doc_chunks_total",
-                        int(db.scalar(select(func.coalesce(
-                            func.sum(Document.chunks_count), 0))) or 0),
-                        help_text="Суммарное число чанков в реестре"))
-    lines.append(_gauge("boasi_messages_total",
-                        int(db.scalar(select(func.count())
-                                      .select_from(Message)) or 0),
-                        help_text="Сообщения в истории чата"))
-    lines.append(_gauge("boasi_project_versions_total",
-                        int(db.scalar(select(func.count())
-                                      .select_from(ProjectVersion)) or 0),
-                        help_text="Снапшоты генераций статей"))
+    lines.append(
+        _gauge(
+            "boasi_doc_chunks_total",
+            int(db.scalar(select(func.coalesce(func.sum(Document.chunks_count), 0))) or 0),
+            help_text="Суммарное число чанков в реестре",
+        )
+    )
+    lines.append(
+        _gauge(
+            "boasi_messages_total",
+            int(db.scalar(select(func.count()).select_from(Message)) or 0),
+            help_text="Сообщения в истории чата",
+        )
+    )
+    lines.append(
+        _gauge(
+            "boasi_project_versions_total",
+            int(db.scalar(select(func.count()).select_from(ProjectVersion)) or 0),
+            help_text="Снапшоты генераций статей",
+        )
+    )
 
     all_tasks = tasks.list(limit=1000)
     by_status: dict[str, int] = {}
     for task in all_tasks:
         by_status[task.status.value] = by_status.get(task.status.value, 0) + 1
-    lines.append(_gauge("boasi_tasks_active", tasks.active_count(),
-                        help_text="Активные фоновые задачи"))
-    lines += _count_gauge("boasi_tasks", sorted(by_status.items()), "status",
-                          "Фоновые задачи по статусам")
+    lines.append(
+        _gauge("boasi_tasks_active", tasks.active_count(), help_text="Активные фоновые задачи")
+    )
+    lines += _count_gauge(
+        "boasi_tasks", sorted(by_status.items()), "status", "Фоновые задачи по статусам"
+    )
 
-    durations = [t.seconds for t in all_tasks
-                 if t.seconds is not None and t.status is TaskStatus.done]
+    durations = [
+        t.seconds for t in all_tasks if t.seconds is not None and t.status is TaskStatus.done
+    ]
     if durations:
-        lines += _histogram("boasi_task_duration_seconds", durations,
-                            "Длительность выполненных фоновых задач")
+        lines += _histogram(
+            "boasi_task_duration_seconds", durations, "Длительность выполненных фоновых задач"
+        )
 
     return "\n".join(lines)
 
@@ -136,12 +161,8 @@ def metrics_json(db: Session = Depends(get_db)) -> dict[str, Any]:
     return {
         "uptime_seconds": int(time.time() - STARTED_AT),
         "tasks_active": tasks.active_count(),
-        "documents": int(db.scalar(select(func.count())
-                                    .select_from(Document)) or 0),
-        "chunks": int(db.scalar(select(func.coalesce(
-            func.sum(Document.chunks_count), 0))) or 0),
-        "messages": int(db.scalar(select(func.count())
-                                    .select_from(Message)) or 0),
-        "project_versions": int(db.scalar(select(func.count())
-                                             .select_from(ProjectVersion)) or 0),
+        "documents": int(db.scalar(select(func.count()).select_from(Document)) or 0),
+        "chunks": int(db.scalar(select(func.coalesce(func.sum(Document.chunks_count), 0))) or 0),
+        "messages": int(db.scalar(select(func.count()).select_from(Message)) or 0),
+        "project_versions": int(db.scalar(select(func.count()).select_from(ProjectVersion)) or 0),
     }

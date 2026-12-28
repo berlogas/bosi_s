@@ -20,9 +20,7 @@ from check_openapi_contract import apply_runtime_env
 # относительный (на Linux «N:/Development/...» — это подкаталог внутри
 # репозитория), и тесты молча писали мусор в рабочее дерево.
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TEST_DATA_DIR = Path(
-    os.environ.get("BOASI_TEST_DATA", REPO_ROOT / ".test_data")
-).resolve()
+TEST_DATA_DIR = Path(os.environ.get("BOASI_TEST_DATA", REPO_ROOT / ".test_data")).resolve()
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -49,8 +47,9 @@ def db_engine(_test_settings: Settings):
     path = TEST_DATA_DIR / f"unit_{os.getpid()}.sqlite3"
     if path.exists():
         path.unlink()
-    engine = create_engine(f"sqlite:///{path.as_posix()}", future=True,
-                           connect_args={"check_same_thread": False})
+    engine = create_engine(
+        f"sqlite:///{path.as_posix()}", future=True, connect_args={"check_same_thread": False}
+    )
     event.listen(engine, "connect", _apply_sqlite_pragmas)
     Base.metadata.create_all(engine)
     yield engine
@@ -78,8 +77,13 @@ def admin_user(db):
     from app.db.models import Role
     from app.db.repositories.users import create_user
 
-    return create_user(db, username="admin", password="admin-pass-123",
-                       role=Role.admin, hashed_password=hash_password("admin-pass-123"))
+    return create_user(
+        db,
+        username="admin",
+        password="admin-pass-123",
+        role=Role.admin,
+        hashed_password=hash_password("admin-pass-123"),
+    )
 
 
 @pytest.fixture
@@ -88,8 +92,13 @@ def researcher_user(db):
     from app.db.models import Role
     from app.db.repositories.users import create_user
 
-    return create_user(db, username="ivanov", password="researcher-pass-123",
-                       role=Role.researcher, hashed_password=hash_password("researcher-pass-123"))
+    return create_user(
+        db,
+        username="ivanov",
+        password="researcher-pass-123",
+        role=Role.researcher,
+        hashed_password=hash_password("researcher-pass-123"),
+    )
 
 
 # ---------------------------------------------------------------------------- API
@@ -116,8 +125,9 @@ async def client(db_engine, _test_settings):
 
 async def login_headers(client, username: str, password: str) -> dict[str, str]:
     """Логин и заголовок Authorization для исследователя/админа."""
-    response = await client.post("/api/auth/login",
-                                 json={"username": username, "password": password})
+    response = await client.post(
+        "/api/auth/login", json={"username": username, "password": password}
+    )
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['tokens']['access_token']}"}
 
@@ -142,6 +152,7 @@ def stub_registry(monkeypatch, service_app, chunk_store, tmp_path):
     monkeypatch.setattr(safety, "get_settings", lambda: service_app)
     return registry
 
+
 # ------------------------------------------------------- сервисный слой PaperQA
 # LLM подменяется заглушкой: тесты идут без сети и без Ollama;
 # эмбеддинги — локальные sentence-transformers.
@@ -164,16 +175,15 @@ class StubLLMModel:
     `call_single` (summary/citation) и `acompletion` (основной вызов).
     """
 
-    def __init__(self, name: str = "stub", answer: str | None = None,
-                 summary: str | None = None) -> None:
+    def __init__(
+        self, name: str = "stub", answer: str | None = None, summary: str | None = None
+    ) -> None:
         from lmi import LLMResult
 
         self.name = name
         self.llm_type = "stub"
         self._LLMResult = LLMResult
-        self.answer = answer or (
-            "Это тестовый ответ заглушки на основе найденного контекста [1]."
-        )
+        self.answer = answer or ("Это тестовый ответ заглушки на основе найденного контекста [1].")
         self.summary = summary or "Краткое резюме найденного фрагмента [1]."
         self.calls: list[list[Any]] = []  # noqa: F821
 
@@ -181,8 +191,9 @@ class StubLLMModel:
         self.calls.append(list(messages or []))
         text = "".join(getattr(m, "content", "") or "" for m in (messages or []))
         summary_prompt = "question:" in text.lower() or "summary" in text.lower()
-        return self._LLMResult(text=self.summary if summary_prompt else self.answer,
-                              model=self.name)
+        return self._LLMResult(
+            text=self.summary if summary_prompt else self.answer, model=self.name
+        )
 
     async def acompletion(self, messages=None, *, spec=None, **kwargs):
         return [self._LLMResult(text=self.answer, model=self.name)]
@@ -200,17 +211,19 @@ class StubLLMModel:
 @pytest.fixture
 def service_app(_test_settings) -> AppSettings:
     """Настройки теста: быстрый профиль, маленькие чанки, без сети."""
-    app = _test_settings.model_copy(update={
-        "llm_model": "stub/model",
-        "summary_llm_model": None,
-        "embedding_model": "st-multi-qa-MiniLM-L6-cos-v1",
-        "chunk_chars": 600,
-        "chunk_overlap": 60,
-        "evidence_k": 3,
-        "answer_max_sources": 2,
-        "offline_mode": True,
-        "answer_language": "ru",
-    })
+    app = _test_settings.model_copy(
+        update={
+            "llm_model": "stub/model",
+            "summary_llm_model": None,
+            "embedding_model": "st-multi-qa-MiniLM-L6-cos-v1",
+            "chunk_chars": 600,
+            "chunk_overlap": 60,
+            "evidence_k": 3,
+            "answer_max_sources": 2,
+            "offline_mode": True,
+            "answer_language": "ru",
+        }
+    )
     return app
 
 

@@ -35,12 +35,17 @@ def env(tmp_path: Path, db_engine, db, monkeypatch):
     settings.ensure_dirs()
     backups.mkdir(parents=True, exist_ok=True)
 
-    create_user(db, username="bcp", password="backup-pass-123",
-                hashed_password=hash_password("backup-pass-123"))
+    create_user(
+        db,
+        username="bcp",
+        password="backup-pass-123",
+        hashed_password=hash_password("backup-pass-123"),
+    )
     (settings.sessions_dir / "s1" / "files").mkdir(parents=True, exist_ok=True)
     (settings.sessions_dir / "s1" / "files" / "a.pdf").write_bytes(b"x" * 512)
 
     import app.db.session
+
     monkeypatch.setattr(app.db.session, "get_engine", lambda *a, **k: db_engine)
     return settings
 
@@ -52,7 +57,7 @@ def test_plan_reports_sources(env) -> None:
     assert plan.data_dir == str(env.data_dir)
     assert plan.backup_dir == str(env.resolved_backup_dir)
     assert plan.db_exists is True
-    assert plan.files >= 2            # файл сессии + БД
+    assert plan.files >= 2  # файл сессии + БД
     assert "warning" in plan.as_dict(), "план должен предупреждать о последствиях"
 
 
@@ -178,7 +183,7 @@ def test_rotation_keeps_n_newest(env) -> None:
     for _ in range(3):
         backup_service.run_backup(settings=env, keep=2)
 
-    archives = backup_service.list_backups(env)   # уже отсортированы: новые сверху
+    archives = backup_service.list_backups(env)  # уже отсортированы: новые сверху
     assert len(archives) <= 2
     # sha256 удаляется вместе с архивом
     for entry in archives:
@@ -206,17 +211,19 @@ def test_delete_backup(env) -> None:
     assert backup_service.delete_backup(result.entry.name, settings=env) is False
 
 
-@pytest.mark.parametrize("name", [
-    "../../etc/passwd",
-    "boasi-../../x.tar.gz",
-    "/abs/path.tar.gz",
-    "not-a-boasi-archive.tar.gz",
-    "boasi-x.tar.gz.bak",
-])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "../../etc/passwd",
+        "boasi-../../x.tar.gz",
+        "/abs/path.tar.gz",
+        "not-a-boasi-archive.tar.gz",
+        "boasi-x.tar.gz.bak",
+    ],
+)
 def test_delete_rejects_bad_names(env, name: str) -> None:
     with pytest.raises(ValueError):
         backup_service.delete_backup(name, settings=env)
-
 
 
 async def _wait_backup_task(task_id: str, wait_seconds: float = 10.0):
@@ -234,10 +241,12 @@ async def _wait_backup_task(task_id: str, wait_seconds: float = 10.0):
         await asyncio.sleep(0.01)
     raise AssertionError(f"задача {task_id} не завершилась за {wait_seconds} с")
 
+
 # -------------------------------------------------------------------- API
 async def test_backup_list_endpoint(client, admin_user, env, monkeypatch) -> None:
     import app.services.backup as svc
     from tests.conftest import login_headers
+
     monkeypatch.setattr(svc, "plan_backup", lambda *a, **k: svc.plan_backup(env))
     monkeypatch.setattr(svc, "get_settings", lambda: env)
 
@@ -250,8 +259,9 @@ async def test_backup_list_endpoint(client, admin_user, env, monkeypatch) -> Non
     assert "warning" in body["plan"]
 
 
-async def test_backup_create_needs_no_confirmation_phrase(client, admin_user,
-                                                            env, monkeypatch) -> None:
+async def test_backup_create_needs_no_confirmation_phrase(
+    client, admin_user, env, monkeypatch
+) -> None:
     """Бэкап неразрушающий — фраза не требуется, достаточно кнопки."""
     import app.api.admin as admin_api
     import app.services.backup as svc
@@ -277,8 +287,7 @@ async def test_backup_create_works(client, admin_user, env, monkeypatch) -> None
     monkeypatch.setattr(svc, "get_settings", lambda: env)
     headers = await login_headers(client, "admin", "admin-pass-123")
 
-    response = await client.post("/api/admin/backup",
-                                 json={"keep": 5}, headers=headers)
+    response = await client.post("/api/admin/backup", json={"keep": 5}, headers=headers)
 
     assert response.status_code == 200, response.text
     body = (await _wait_backup_task(response.json()["task_id"])).result
@@ -288,15 +297,15 @@ async def test_backup_create_works(client, admin_user, env, monkeypatch) -> None
 
     # копия видна в списке и записана в аудит
     listing = await client.get("/api/admin/backup", headers=headers)
-    assert any(item["name"] == body["entry"]["name"]
-               for item in listing.json()["backups"])
+    assert any(item["name"] == body["entry"]["name"] for item in listing.json()["backups"])
 
     audit = await client.get("/api/admin/audit?action=admin.backup", headers=headers)
     assert audit.json()[0]["action"] == "admin.backup.create"
 
 
-async def test_backup_create_refused_without_database(client, admin_user,
-                                                      tmp_path, monkeypatch) -> None:
+async def test_backup_create_refused_without_database(
+    client, admin_user, tmp_path, monkeypatch
+) -> None:
     """Пустая платформа: копия без базы бесполезна — отказываем."""
     import app.api.admin as admin_api
     import app.services.backup as svc
@@ -314,8 +323,7 @@ async def test_backup_create_refused_without_database(client, admin_user,
     monkeypatch.setattr(admin_api, "plan_backup", lambda *a, **k: svc.plan_backup(settings))
     headers = await login_headers(client, "admin", "admin-pass-123")
 
-    response = await client.post("/api/admin/backup",
-                                 json={}, headers=headers)
+    response = await client.post("/api/admin/backup", json={}, headers=headers)
 
     assert response.status_code == 409
 
@@ -326,9 +334,7 @@ async def test_backup_requires_admin(client, researcher_user) -> None:
     headers = await login_headers(client, "ivanov", "researcher-pass-123")
 
     assert (await client.get("/api/admin/backup", headers=headers)).status_code == 403
-    assert (await client.post("/api/admin/backup", json={},
-                              headers=headers)).status_code == 403
-
+    assert (await client.post("/api/admin/backup", json={}, headers=headers)).status_code == 403
 
 
 def test_two_backups_in_one_second_do_not_collide(env) -> None:
@@ -340,8 +346,8 @@ def test_two_backups_in_one_second_do_not_collide(env) -> None:
     assert Path(first.entry.path).exists()
     assert Path(second.entry.path).exists()
 
-async def test_backup_task_reports_progress(client, admin_user, env,
-                                            monkeypatch) -> None:
+
+async def test_backup_task_reports_progress(client, admin_user, env, monkeypatch) -> None:
     """Админка видит этапы создания копии, а не тихое ожидание."""
     import app.api.admin as admin_api
     import app.services.backup as svc
@@ -375,8 +381,8 @@ async def test_backup_task_reports_progress(client, admin_user, env,
     assert any("архивирование" in step for _, step in steps)
     assert task.progress == 100
 
-async def test_backup_does_not_block_api(client, admin_user, env,
-                                         monkeypatch) -> None:
+
+async def test_backup_does_not_block_api(client, admin_user, env, monkeypatch) -> None:
     """Пока копия пишется, API продолжает отвечать (иначе UI теряет backend)."""
     import asyncio
     import time
@@ -418,4 +424,3 @@ async def test_backup_does_not_block_api(client, admin_user, env,
     task = await _wait_backup_task(response.json()["task_id"])
     assert task.progress == 100
     assert task.result["entry"]["name"]
-

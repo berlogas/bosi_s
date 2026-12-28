@@ -57,9 +57,14 @@ def test_expired_token_rejected(admin_user) -> None:
 
     settings = get_settings()
     expired = jwt.encode(
-        {"sub": admin_user.id, "role": "admin", "type": "access",
-         "exp": datetime.now(UTC) - timedelta(minutes=1)},
-        settings.secret_key, algorithm=settings.jwt_algorithm,
+        {
+            "sub": admin_user.id,
+            "role": "admin",
+            "type": "access",
+            "exp": datetime.now(UTC) - timedelta(minutes=1),
+        },
+        settings.secret_key,
+        algorithm=settings.jwt_algorithm,
     )
     with pytest.raises(HTTPException) as exc:
         decode_token(expired)
@@ -69,9 +74,16 @@ def test_expired_token_rejected(admin_user) -> None:
 def test_token_signed_with_another_key_rejected(admin_user) -> None:
     from app.core.security import decode_token
 
-    forged = jwt.encode({"sub": admin_user.id, "role": "admin", "type": "access",
-                         "exp": datetime.now(UTC) + timedelta(hours=1)},
-                        "wrong-key-0123456789-0123456789abcd", algorithm="HS256")
+    forged = jwt.encode(
+        {
+            "sub": admin_user.id,
+            "role": "admin",
+            "type": "access",
+            "exp": datetime.now(UTC) + timedelta(hours=1),
+        },
+        "wrong-key-0123456789-0123456789abcd",
+        algorithm="HS256",
+    )
     with pytest.raises(HTTPException):
         decode_token(forged)
 

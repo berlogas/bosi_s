@@ -75,11 +75,15 @@ class HistoryService:
         if not section_plan:
             raise ValueError(f"SectionPlan {section_plan_id} not found")
 
-        versions = self.db.execute(
-            select(SectionVersion)
-            .where(SectionVersion.section_plan_id == section_plan_id)
-            .order_by(SectionVersion.created_at)
-        ).scalars().all()
+        versions = (
+            self.db.execute(
+                select(SectionVersion)
+                .where(SectionVersion.section_plan_id == section_plan_id)
+                .order_by(SectionVersion.created_at)
+            )
+            .scalars()
+            .all()
+        )
 
         # Построение дерева через parent_version_id
         nodes: dict[str, VersionNode] = {}
@@ -149,7 +153,8 @@ class HistoryService:
         word_count_delta = to_ver.word_count - from_ver.word_count
 
         summary = self._generate_diff_summary(
-            added, removed, modified, citation_changes, word_count_delta)
+            added, removed, modified, citation_changes, word_count_delta
+        )
 
         return SemanticDiff(
             from_version_id=from_id,
@@ -166,22 +171,26 @@ class HistoryService:
     def _extract_claims(self, text: str) -> list[dict[str, Any]]:
         """Извлечь утверждения (предложения с цитатами) из текста."""
         import re
+
         claims = []
         # Разбиваем на предложения, ищем те с цитатами
         sentences = re.split(r"(?<=[.!?])\s+", text)
         for i, sent in enumerate(sentences):
             citations = self._extract_citations(sent)
             if citations:
-                claims.append({
-                    "index": i,
-                    "text": sent.strip(),
-                    "citations": citations,
-                })
+                claims.append(
+                    {
+                        "index": i,
+                        "text": sent.strip(),
+                        "citations": citations,
+                    }
+                )
         return claims
 
     def _extract_citations(self, text: str) -> list[int]:
         """Извлечь номера цитат из текста."""
         import re
+
         found = set()
         for match in re.finditer(r"\[(\d+(?:\s*[,\-–]\s*\d+)*)\]", text):
             group = match.group(1)
@@ -204,13 +213,17 @@ class HistoryService:
         modified = []
         for fc in from_claims:
             for tc in to_claims:
-                if (self._similar_text(fc["text"], tc["text"])
-                        and fc["citations"] != tc["citations"]):
-                    modified.append({
-                        "from": fc,
-                        "to": tc,
-                        "type": "citation_change",
-                    })
+                if (
+                    self._similar_text(fc["text"], tc["text"])
+                    and fc["citations"] != tc["citations"]
+                ):
+                    modified.append(
+                        {
+                            "from": fc,
+                            "to": tc,
+                            "type": "citation_change",
+                        }
+                    )
         return modified
 
     def _similar_text(self, a: str, b: str, threshold: float = 0.7) -> bool:
@@ -364,9 +377,7 @@ class HistoryService:
             raise ValueError(f"SectionPlan {section_plan_id} not found")
 
         if strategy == "llm":
-            merged_content, merged_citations = await self._llm_merge(
-                target, source, section_plan
-            )
+            merged_content, merged_citations = await self._llm_merge(target, source, section_plan)
         else:
             merged_content = self._simple_merge(target.content_md, source.content_md)
             merged_citations = self._merge_citations(target.citation_map, source.citation_map)
@@ -441,6 +452,7 @@ class HistoryService:
             service = self.registry.global_service()
             result = await service.complete(prompt, name="merge_branches")
             import json
+
             data = json.loads(result)
             content = data.get("content_md", target.content_md)
             citations = data.get("citation_map", [])
@@ -448,8 +460,9 @@ class HistoryService:
             return content, citations
         except Exception as e:
             log.warning(f"LLM merge failed, falling back to simple: {e}")
-            return self._simple_merge(target.content_md, source.content_md), \
-                   self._merge_citations(target.citation_map, source.citation_map)
+            return self._simple_merge(target.content_md, source.content_md), self._merge_citations(
+                target.citation_map, source.citation_map
+            )
 
     def _simple_merge(self, target: str, source: str) -> str:
         """Простое слияние: target + уникальные абзацы из source."""

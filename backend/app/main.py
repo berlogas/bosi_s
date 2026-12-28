@@ -50,7 +50,8 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
     problems = schema_drift()
     if problems:
         message = (
-            "Схема БД расходится с моделями: " + "; ".join(problems)
+            "Схема БД расходится с моделями: "
+            + "; ".join(problems)
             + ". Примените миграции: make migrate (alembic upgrade head)."
         )
         if settings.environment == "prod":
@@ -82,15 +83,18 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
                 closed = InboxService(settings).reconcile_interrupted(scan_db)
             if closed:
                 logger.warning(
-                    "Inbox: закрыто прерванных прогонов — %d "
-                    "(файлы ждут повторного запуска)", closed)
+                    "Inbox: закрыто прерванных прогонов — %d (файлы ждут повторного запуска)",
+                    closed,
+                )
     except Exception:
         logger.exception("Inbox: не удалось проверить прерванные прогоны")
 
     # Фоновые задачи: heartbeat (TTL открытых сессий) и reaper (архив/purge).
     # Первый проход reaper'а выполняем сразу — протухшее архивируется без задержки.
-    background = [asyncio.create_task(heartbeat_loop(), name="heartbeat"),
-                  asyncio.create_task(reaper_loop(), name="reaper")]
+    background = [
+        asyncio.create_task(heartbeat_loop(), name="heartbeat"),
+        asyncio.create_task(reaper_loop(), name="reaper"),
+    ]
     app.state.background = background
     try:
         await reaper_once()

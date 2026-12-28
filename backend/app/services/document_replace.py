@@ -46,22 +46,25 @@ async def drop_replaced_documents(
                 await service.delete_document(dockey=document.dockey)
             except Exception:
                 # Документ мог остаться только в реестре — удаляем и его.
-                log.exception("drop_replaced_documents: не удалён из индекса %s",
-                              document.dockey[:12])
+                log.exception(
+                    "drop_replaced_documents: не удалён из индекса %s", document.dockey[:12]
+                )
         docs_repo.delete_document_row(db, document.id)
         removed.append(document.filename or "")
     if removed:
-        log.info("drop_replaced_documents: заменено документов=%d: %s",
-                 len(removed), ", ".join(removed))
+        log.info(
+            "drop_replaced_documents: заменено документов=%d: %s", len(removed), ", ".join(removed)
+        )
     return removed
 
 
-def documents_with_names(db: Session, *, session_id: str | None,
-                          names: Sequence[str]) -> list[str]:
+def documents_with_names(db: Session, *, session_id: str | None, names: Sequence[str]) -> list[str]:
     """Имена файлов, которые уже есть в коллекции."""
     wanted = {name for name in names if name}
     if not wanted:
         return []
-    return [document.filename or "" for document
-            in docs_repo.list_documents(db, session_id=session_id)
-            if (document.filename or "") in wanted]
+    return [
+        document.filename or ""
+        for document in docs_repo.list_documents(db, session_id=session_id)
+        if (document.filename or "") in wanted
+    ]

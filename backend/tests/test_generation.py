@@ -23,18 +23,21 @@ from app.services.generation import (
 
 
 # --------------------------------------------------------------------------- парсинг
-@pytest.mark.parametrize("text, expected", [
-    ("Просто текст без ссылок.", []),
-    ("Факт [1].", [1]),
-    ("Факты [1] и [2].", [1, 2]),
-    ("Факты [1,2].", [1, 2]),
-    ("Факты [1, 3].", [1, 3]),
-    ("Диапазон [1-3].", [1, 2, 3]),
-    ("Диапазон [1–3].", [1, 2, 3]),
-    ("Смесь [2], [1,4], [3-5].", [1, 2, 3, 4, 5]),
-    ("Повтор [1] и снова [1].", [1]),
-    ("Не ссылка (1) и не [x].", []),
-])
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("Просто текст без ссылок.", []),
+        ("Факт [1].", [1]),
+        ("Факты [1] и [2].", [1, 2]),
+        ("Факты [1,2].", [1, 2]),
+        ("Факты [1, 3].", [1, 3]),
+        ("Диапазон [1-3].", [1, 2, 3]),
+        ("Диапазон [1–3].", [1, 2, 3]),
+        ("Смесь [2], [1,4], [3-5].", [1, 2, 3, 4, 5]),
+        ("Повтор [1] и снова [1].", [1]),
+        ("Не ссылка (1) и не [x].", []),
+    ],
+)
 def test_parse_citations(text: str, expected: list[int]) -> None:
     assert parse_citations(text) == expected
 
@@ -82,18 +85,23 @@ def test_many_uncited_sources_produce_warning() -> None:
 
 def test_check_serializes() -> None:
     payload = validate_citations("Факт [1].", source_count=2).to_dict()
-    assert set(payload) == {"ok", "cited", "available", "dangling",
-                            "uncited_sources", "warnings"}
+    assert set(payload) == {"ok", "cited", "available", "dangling", "uncited_sources", "warnings"}
 
 
 # --------------------------------------------------------------------------- промпт
 def _sources(n: int = 2) -> list[dict]:
     return [
-        {"index": i, "marker": "📚" if i == 1 else "📁", "source_scope":
-         "global" if i == 1 else "session", "dockey": f"d{i}",
-         "docname": f"n{i}", "title": f"Документ {i}", "citation": f"Cite {i}",
-         "category": "project_data" if i == 2 else "global_knowledge",
-         "text": f"текст источника {i} " * 5}
+        {
+            "index": i,
+            "marker": "📚" if i == 1 else "📁",
+            "source_scope": "global" if i == 1 else "session",
+            "dockey": f"d{i}",
+            "docname": f"n{i}",
+            "title": f"Документ {i}",
+            "citation": f"Cite {i}",
+            "category": "project_data" if i == 2 else "global_knowledge",
+            "text": f"текст источника {i} " * 5,
+        }
         for i in range(1, n + 1)
     ]
 
@@ -108,8 +116,9 @@ def test_prompt_contains_sources_and_strict_rules() -> None:
 
 
 def test_prompt_includes_notes_and_word_target() -> None:
-    prompt = build_prompt("Methods", "Как мерили?", _sources(),
-                          notes="только акустический метод", word_target=800)
+    prompt = build_prompt(
+        "Methods", "Как мерили?", _sources(), notes="только акустический метод", word_target=800
+    )
 
     assert "акустический метод" in prompt
     assert "800 слов" in prompt
@@ -146,11 +155,13 @@ def test_normalize_sections_fills_defaults() -> None:
 
 
 def test_normalize_sections_sorts_by_order() -> None:
-    sections = normalize_sections([
-        {"name": "Выводы", "order": 5},
-        {"name": "Введение", "order": 1},
-        {"name": "Методы", "order": 2},
-    ])
+    sections = normalize_sections(
+        [
+            {"name": "Выводы", "order": 5},
+            {"name": "Введение", "order": 1},
+            {"name": "Методы", "order": 2},
+        ]
+    )
     assert [s["name"] for s in sections] == ["Введение", "Методы", "Выводы"]
 
 
@@ -162,8 +173,9 @@ def test_normalize_sections_drops_unnamed() -> None:
 
 def test_normalize_sections_keeps_gaps_in_order() -> None:
     """Пропуск не перенумеровывает: порядок задаёт автор, а не позиция в списке."""
-    sections = normalize_sections([{"name": "Введение", "order": 1},
-                                   {"name": "Выводы", "order": 5}])
+    sections = normalize_sections(
+        [{"name": "Введение", "order": 1}, {"name": "Выводы", "order": 5}]
+    )
     assert [s["order"] for s in sections] == [1, 5]
 
 
@@ -174,19 +186,23 @@ def test_default_plan_has_standard_sections() -> None:
 
 
 def test_missing_sections_finds_required_only() -> None:
-    sections = normalize_sections([
-        {"name": "Введение", "content_md": "написан"},
-        {"name": "Методы", "content_md": "   "},
-        {"name": "Приложение", "required": False},
-    ])
+    sections = normalize_sections(
+        [
+            {"name": "Введение", "content_md": "написан"},
+            {"name": "Методы", "content_md": "   "},
+            {"name": "Приложение", "required": False},
+        ]
+    )
     assert missing_sections(sections) == ["Методы"]
 
 
 def test_progress_counts_words() -> None:
-    sections = normalize_sections([
-        {"name": "Введение", "content_md": "раз два три", "word_target": 100},
-        {"name": "Методы", "content_md": "", "word_target": 200},
-    ])
+    sections = normalize_sections(
+        [
+            {"name": "Введение", "content_md": "раз два три", "word_target": 100},
+            {"name": "Методы", "content_md": "", "word_target": 200},
+        ]
+    )
     stats = progress(sections)
 
     assert stats["sections"] == 2
@@ -219,9 +235,11 @@ def test_generation_result_word_count_and_references() -> None:
 
 def test_generation_result_flags_bad_citations() -> None:
     result = GenerationResult(
-        section="Results", content_md="Факт [9].",
+        section="Results",
+        content_md="Факт [9].",
         sources=_sources(),
-        citation_check=validate_citations("Факт [9].", 2))
+        citation_check=validate_citations("Факт [9].", 2),
+    )
 
     assert result.ok is False
     assert result.warnings, "предупреждения контракта подставляются автоматически"
@@ -229,10 +247,12 @@ def test_generation_result_flags_bad_citations() -> None:
 
 def test_generation_result_merges_extra_warnings() -> None:
     result = GenerationResult(
-        section="Results", content_md="Факт [1].",
+        section="Results",
+        content_md="Факт [1].",
         sources=_sources(),
         citation_check=validate_citations("Факт [1].", 2),
-        extra_warnings=["Материала мало"])
+        extra_warnings=["Материала мало"],
+    )
 
     assert "Материала мало" in result.warnings
     assert len(result.warnings) == 1  # дубли не повторяются
@@ -240,15 +260,26 @@ def test_generation_result_merges_extra_warnings() -> None:
 
 def test_generation_result_to_dict_shape() -> None:
     payload = GenerationResult(section="X", content_md="[1]").to_dict()
-    assert {"section", "content_md", "word_count", "sources", "references",
-            "citations_ok", "citation_check", "warnings", "from_cache"} <= set(payload)
+    assert {
+        "section",
+        "content_md",
+        "word_count",
+        "sources",
+        "references",
+        "citations_ok",
+        "citation_check",
+        "warnings",
+        "from_cache",
+    } <= set(payload)
 
 
 def test_references_only_include_cited_sources() -> None:
     result = GenerationResult(
-        section="X", content_md="только [2]",
+        section="X",
+        content_md="только [2]",
         sources=_sources(3),
-        citation_map=build_citation_map("только [2]", _sources(3)))
+        citation_map=build_citation_map("только [2]", _sources(3)),
+    )
 
     references = result.format_references()
     assert all(r.startswith("[2]") for r in references)

@@ -61,16 +61,20 @@ class EvalDataset:
         return [doc.resolve(self.root) for doc in self.documents]
 
     def missing_documents(self) -> list[str]:
-        return [str(doc.resolve(self.root)) for doc in self.documents
-                if not doc.resolve(self.root).exists()]
+        return [
+            str(doc.resolve(self.root))
+            for doc in self.documents
+            if not doc.resolve(self.root).exists()
+        ]
 
 
 def load_dataset(path: str | Path) -> EvalDataset:
     """Прочитать и провалидировать датасет (ошибка -> исключение)."""
     dataset_path = Path(path).resolve()
     raw = json.loads(dataset_path.read_text(encoding="utf-8"))
-    documents = tuple(EvalDocument(id=str(doc["id"]), path=str(doc["path"]))
-                      for doc in raw.get("documents") or [])
+    documents = tuple(
+        EvalDocument(id=str(doc["id"]), path=str(doc["path"])) for doc in raw.get("documents") or []
+    )
     cases: list[EvalCase] = []
     seen: set[str] = set()
     for item in raw.get("cases") or []:
@@ -91,8 +95,12 @@ def load_dataset(path: str | Path) -> EvalDataset:
         raise ValueError("датасет пуст: нужен хотя бы один вопрос")
     if not documents:
         raise ValueError("в датасете нет документов")
-    return EvalDataset(path=dataset_path, version=int(raw.get("version") or 1),
-                       documents=documents, cases=tuple(cases))
+    return EvalDataset(
+        path=dataset_path,
+        version=int(raw.get("version") or 1),
+        documents=documents,
+        cases=tuple(cases),
+    )
 
 
 def contains(text: str, snippet: str) -> bool:
@@ -150,20 +158,20 @@ class CaseResult:
         }
 
 
-def check_case(case: EvalCase, contexts: list[str], answer: str = "",
-               grounding: dict[str, Any] | None = None) -> CaseResult:
+def check_case(
+    case: EvalCase, contexts: list[str], answer: str = "", grounding: dict[str, Any] | None = None
+) -> CaseResult:
     """Сверить один кейс с выдачей, ответом и отчётом grounding."""
-    result = CaseResult(case_id=case.id, question=case.question,
-                        grounding=grounding, answer=answer)
+    result = CaseResult(case_id=case.id, question=case.question, grounding=grounding, answer=answer)
     haystack = "\n".join(contexts)
     for snippet in case.expect_in_context:
-        (result.context_hit if contains(haystack, snippet)
-         else result.context_miss).append(snippet)
+        (result.context_hit if contains(haystack, snippet) else result.context_miss).append(snippet)
     if answer:
         # ответа ещё нет (режим --retrieval-only) — нечего сверять
         for snippet in case.expect_in_answer:
-            (result.answer_found if contains(answer, snippet)
-             else result.answer_miss).append(snippet)
+            (result.answer_found if contains(answer, snippet) else result.answer_miss).append(
+                snippet
+            )
         for snippet in case.forbidden:
             if contains(answer, snippet):
                 result.forbidden_found.append(snippet)
@@ -182,18 +190,18 @@ def summarize(results: list[CaseResult]) -> dict[str, Any]:
 
     return {
         "cases": total,
-        "context_hit_rate": round(
-            sum(1 for r in results if r.context_ok) / total, 3),
+        "context_hit_rate": round(sum(1 for r in results if r.context_ok) / total, 3),
         "answer_support_rate": (
-            round(sum(1 for r in with_expected_answer if r.answer_ok)
-                  / len(with_expected_answer), 3)
-            if with_expected_answer else None),
-        "forbidden_rate": round(
-            sum(1 for r in results if r.forbidden_found) / total, 3),
-        "grounded_ratio": (
-            round(sum(ratios) / len(ratios), 3) if ratios else None),
+            round(
+                sum(1 for r in with_expected_answer if r.answer_ok) / len(with_expected_answer), 3
+            )
+            if with_expected_answer
+            else None
+        ),
+        "forbidden_rate": round(sum(1 for r in results if r.forbidden_found) / total, 3),
+        "grounded_ratio": (round(sum(ratios) / len(ratios), 3) if ratios else None),
         "grounding_failures": (
-            sum(1 for r in with_grounding if not r.grounded_ok)
-            if with_grounding else 0),
+            sum(1 for r in with_grounding if not r.grounded_ok) if with_grounding else 0
+        ),
         "seconds": round(sum(r.seconds for r in results), 1),
     }

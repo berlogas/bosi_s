@@ -37,8 +37,16 @@ def test_canonical_section_merges_aliases() -> None:
 
 
 def test_gap_hint_names_section_in_both_languages() -> None:
-    sections = [{"name": "Methods", "required": True, "order": 1,
-                 "word_target": 800, "notes": "", "content_md": ""}]
+    sections = [
+        {
+            "name": "Methods",
+            "required": True,
+            "order": 1,
+            "word_target": 800,
+            "notes": "",
+            "content_md": "",
+        }
+    ]
 
     rendered = render_gaps(analyze_draft(sections))
 
@@ -47,13 +55,21 @@ def test_gap_hint_names_section_in_both_languages() -> None:
 
 def test_gap_location_names_section_in_both_languages() -> None:
     """`where` в пробеле — техническое имя; в тексте разбора оно двуязычное."""
-    sections = [{"name": "Discussion", "required": True, "order": 1,
-                 "word_target": 900, "notes": "",
-                 "content_md": "Результат показан без ссылки 5,5."}]
+    sections = [
+        {
+            "name": "Discussion",
+            "required": True,
+            "order": 1,
+            "word_target": 900,
+            "notes": "",
+            "content_md": "Результат показан без ссылки 5,5.",
+        }
+    ]
 
     analysis = analyze_draft(sections)
     rendered = render_gaps(analysis)
 
     assert all(gap.where == "Discussion" for gap in analysis.gaps), (
-        "техническое имя в gaps.where не меняется — по нему UI ищет раздел")
+        "техническое имя в gaps.where не меняется — по нему UI ищет раздел"
+    )
     assert "Обсуждение (Discussion)" in rendered

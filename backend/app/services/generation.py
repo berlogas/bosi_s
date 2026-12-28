@@ -34,16 +34,41 @@ SECTION_RE = re.compile(r"^#{1,3}\s+(.+?)\s*$", re.MULTILINE)
 
 # Стандартный план статьи (перезадаётся проектом)
 DEFAULT_SECTIONS: tuple[dict[str, Any], ...] = (
-    {"name": "Introduction", "required": True, "order": 1,
-     "word_target": 600, "notes": "Актуальность, цель, вклад"},
-    {"name": "Methods", "required": True, "order": 2,
-     "word_target": 800, "notes": "Материалы, методы, оборудование"},
-    {"name": "Results", "required": True, "order": 3,
-     "word_target": 700, "notes": "Собственные данные"},
-    {"name": "Discussion", "required": True, "order": 4,
-     "word_target": 900, "notes": "Сопоставление с литературой, выводы"},
-    {"name": "Conclusions", "required": True, "order": 5,
-     "word_target": 300, "notes": "Выводы и перспективы"},
+    {
+        "name": "Introduction",
+        "required": True,
+        "order": 1,
+        "word_target": 600,
+        "notes": "Актуальность, цель, вклад",
+    },
+    {
+        "name": "Methods",
+        "required": True,
+        "order": 2,
+        "word_target": 800,
+        "notes": "Материалы, методы, оборудование",
+    },
+    {
+        "name": "Results",
+        "required": True,
+        "order": 3,
+        "word_target": 700,
+        "notes": "Собственные данные",
+    },
+    {
+        "name": "Discussion",
+        "required": True,
+        "order": 4,
+        "word_target": 900,
+        "notes": "Сопоставление с литературой, выводы",
+    },
+    {
+        "name": "Conclusions",
+        "required": True,
+        "order": 5,
+        "word_target": 300,
+        "notes": "Выводы и перспективы",
+    },
 )
 
 
@@ -75,10 +100,14 @@ class CitationCheck:
     warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"ok": self.ok, "cited": self.cited, "available": self.available,
-                "dangling": self.dangling,
-                "uncited_sources": self.uncited_sources,
-                "warnings": self.warnings}
+        return {
+            "ok": self.ok,
+            "cited": self.cited,
+            "available": self.available,
+            "dangling": self.dangling,
+            "uncited_sources": self.uncited_sources,
+            "warnings": self.warnings,
+        }
 
 
 # Разделы, где ссылка на чужую работу не обязательна. Методы описывают то,
@@ -87,8 +116,14 @@ class CitationCheck:
 # приписывать собственные данные источнику, либо нарушать контракт. Ссылка
 # остаётся обязательной во введении, обсуждении и обзоре литературы — там
 # утверждаются факты о поле и о других работах.
-SELF_REPORTED_SECTIONS = ("methods", "materials", "materials and methods",
-                          "методы", "методы исследования", "материалы")
+SELF_REPORTED_SECTIONS = (
+    "methods",
+    "materials",
+    "materials and methods",
+    "методы",
+    "методы исследования",
+    "материалы",
+)
 
 
 def citations_required(section: str) -> bool:
@@ -97,8 +132,7 @@ def citations_required(section: str) -> bool:
     return not any(word in clean for word in SELF_REPORTED_SECTIONS)
 
 
-def validate_citations(text: str, source_count: int, *,
-                       require_any: bool = True) -> CitationCheck:
+def validate_citations(text: str, source_count: int, *, require_any: bool = True) -> CitationCheck:
     """Проверить, что каждая `[n]` разрешается в реальный источник.
 
     `source_count` — сколько источников подали в контекст. Нумерация в тексте
@@ -111,8 +145,7 @@ def validate_citations(text: str, source_count: int, *,
     warnings: list[str] = []
 
     if dangling:
-        warnings.append(
-            f"Ссылки без источника: {', '.join(f'[{n}]' for n in dangling)}")
+        warnings.append(f"Ссылки без источника: {', '.join(f'[{n}]' for n in dangling)}")
     if not cited and require_any and source_count:
         warnings.append("В тексте нет ни одной ссылки на источник")
     if uncited and not dangling and source_count > 5:
@@ -120,8 +153,11 @@ def validate_citations(text: str, source_count: int, *,
 
     return CitationCheck(
         ok=not dangling and (bool(cited) or not source_count or not require_any),
-        cited=cited, available=available, dangling=dangling,
-        uncited_sources=uncited, warnings=warnings,
+        cited=cited,
+        available=available,
+        dangling=dangling,
+        uncited_sources=uncited,
+        warnings=warnings,
     )
 
 
@@ -130,17 +166,19 @@ def _sources_block(sources: Sequence[dict[str, Any]]) -> str:
     """Контекст с явной нумерацией — ровно то, на что ссылается текст."""
     lines: list[str] = []
     for source in sources:
-        scope = "глобальная база" if source.get("source_scope") == "global" \
-            else "документ сессии"
+        scope = "глобальная база" if source.get("source_scope") == "global" else "документ сессии"
         category = source.get("category") or "—"
         label = source.get("title") or source.get("docname") or source.get("dockey")
-        lines.append(f"[{source['index']}] ({scope}; {category}) {label}\n"
-                     f"    {source.get('text', '').strip()[:800]}")
+        lines.append(
+            f"[{source['index']}] ({scope}; {category}) {label}\n"
+            f"    {source.get('text', '').strip()[:800]}"
+        )
     return "\n".join(lines)
 
 
-def context_block(question: str, sources: Sequence[dict[str, Any]],
-                  notes: str | None = None) -> str:
+def context_block(
+    question: str, sources: Sequence[dict[str, Any]], notes: str | None = None
+) -> str:
     """Материал, на который шаблон стиля ссылается как на «notes»/«data».
 
     Собирается одинаково для всех стилей: источники нумерованы явно, и
@@ -166,11 +204,17 @@ def apply_style(style: str, context: str) -> str:
     return f"{style}\n\n{context}"
 
 
-def build_prompt(section: str, question: str, sources: Sequence[dict[str, Any]],
-                 *, language: str = "ru", notes: str | None = None,
-                 word_target: int | None = None,
-                 style: str | None = None,
-                 require_citations: bool = True) -> str:
+def build_prompt(
+    section: str,
+    question: str,
+    sources: Sequence[dict[str, Any]],
+    *,
+    language: str = "ru",
+    notes: str | None = None,
+    word_target: int | None = None,
+    style: str | None = None,
+    require_citations: bool = True,
+) -> str:
     """Промпт генерации. Правила цитирования — жёсткие и явные.
 
     `style` — текст шаблона группы журналов (`journal_styles.style_prompt`).
@@ -183,10 +227,11 @@ def build_prompt(section: str, question: str, sources: Sequence[dict[str, Any]],
     citation_rule = (
         "1. Каждое утверждение о фактах, числах или выводах других работ должно "
         "содержать ссылку вида [1], [2,3] на источник из блока ИСТОЧНИКИ."
-        if require_citations else
-        "1. Ссылка вида [1], [2,3] обязательна для утверждений о других "
+        if require_citations
+        else "1. Ссылка вида [1], [2,3] обязательна для утверждений о других "
         "работах и о литературе. Собственные данные и ход работы автора "
-        "ссылки не требуют — не приписывай источнику то, что сделали вы.")
+        "ссылки не требуют — не приписывай источнику то, что сделали вы."
+    )
     instructions = [
         f"Напиши раздел «{section}» научной статьи на языке {lang}.",
         "ЖЁСТКИЕ ПРАВИЛА:",
@@ -250,10 +295,13 @@ class GenerationResult:
         """Предупреждения контракта цитат + дополнительные, без дублей."""
         from_check = list(self.citation_check.warnings) if self.citation_check else []
         merged = list(dict.fromkeys(from_check + list(self.extra_warnings)))
-        if self.citation_check is not None and not self.citation_check.ok \
-                and self.sources and not any("нумераци" in w for w in merged):
-            merged.append("Текст содержит ссылки без источника — "
-                          "проверьте нумерацию в разделе")
+        if (
+            self.citation_check is not None
+            and not self.citation_check.ok
+            and self.sources
+            and not any("нумераци" in w for w in merged)
+        ):
+            merged.append("Текст содержит ссылки без источника — проверьте нумерацию в разделе")
         return merged
 
     @property
@@ -272,8 +320,7 @@ class GenerationResult:
             "sources": self.sources,
             "references": self.format_references(),
             "citations_ok": self.ok,
-            "citation_check": (self.citation_check.to_dict()
-                               if self.citation_check else None),
+            "citation_check": (self.citation_check.to_dict() if self.citation_check else None),
             "citations": self.citation_map,
             "warnings": self.warnings,
             "seconds": round(self.seconds, 2),
@@ -284,8 +331,7 @@ class GenerationResult:
     def format_references(self) -> list[str]:
         """Список источников в порядке цитирования: `[1] 📚 <название>`."""
         out: list[str] = []
-        used = {c["index"] for c in self.citation_map} or {
-            s["index"] for s in self.sources}
+        used = {c["index"] for c in self.citation_map} or {s["index"] for s in self.sources}
         for source in self.sources:
             if source["index"] not in used:
                 continue
@@ -293,8 +339,10 @@ class GenerationResult:
             if source.get("source_scope") == "global":
                 label = source.get("citation") or source.get("title") or ""
             else:
-                label = (f"{source.get('title') or source.get('docname')} "
-                         f"({source.get('category') or 'без категории'})")
+                label = (
+                    f"{source.get('title') or source.get('docname')} "
+                    f"({source.get('category') or 'без категории'})"
+                )
             out.append(f"[{source['index']}] {marker} {label}".strip())
         return out
 
@@ -308,17 +356,19 @@ def build_citation_map(text: str, sources: Sequence[dict[str, Any]]) -> list[dic
         source = by_index.get(index)
         if source is None:
             continue
-        result.append({
-            "index": index,
-            "marker": source.get("marker"),
-            "source_scope": source.get("source_scope"),
-            "dockey": source.get("dockey"),
-            "docname": source.get("docname"),
-            "title": source.get("title"),
-            "citation": source.get("citation"),
-            "category": source.get("category"),
-            "quote": (source.get("text") or "").strip()[:300],
-        })
+        result.append(
+            {
+                "index": index,
+                "marker": source.get("marker"),
+                "source_scope": source.get("source_scope"),
+                "dockey": source.get("dockey"),
+                "docname": source.get("docname"),
+                "title": source.get("title"),
+                "citation": source.get("citation"),
+                "category": source.get("category"),
+                "quote": (source.get("text") or "").strip()[:300],
+            }
+        )
     return result
 
 
@@ -332,22 +382,25 @@ def normalize_sections(sections: Any) -> list[dict[str, Any]]:
         name = str(item.get("name") or "").strip()
         if not name:
             continue
-        normalized.append({
-            "name": name,
-            "required": bool(item.get("required", True)),
-            "order": int(item.get("order") or index + 1),
-            "word_target": int(item.get("word_target") or 500),
-            "notes": item.get("notes") or "",
-            "content_md": item.get("content_md") or "",
-        })
+        normalized.append(
+            {
+                "name": name,
+                "required": bool(item.get("required", True)),
+                "order": int(item.get("order") or index + 1),
+                "word_target": int(item.get("word_target") or 500),
+                "notes": item.get("notes") or "",
+                "content_md": item.get("content_md") or "",
+            }
+        )
     normalized.sort(key=lambda s: s["order"])
     return normalized
 
 
 def missing_sections(sections: Sequence[dict[str, Any]]) -> list[str]:
     """Обязательные разделы, в которых ещё нет текста."""
-    return [s["name"] for s in sections
-            if s.get("required") and not (s.get("content_md") or "").strip()]
+    return [
+        s["name"] for s in sections if s.get("required") and not (s.get("content_md") or "").strip()
+    ]
 
 
 def progress(sections: Sequence[dict[str, Any]]) -> dict[str, Any]:
@@ -356,6 +409,10 @@ def progress(sections: Sequence[dict[str, Any]]) -> dict[str, Any]:
     done = sum(1 for s in sections if (s.get("content_md") or "").strip())
     words = sum(len((s.get("content_md") or "").split()) for s in sections)
     target = sum(int(s.get("word_target") or 0) for s in sections)
-    return {"sections": total, "written": done,
-            "percent": round(100 * done / total) if total else 0,
-            "words": words, "word_target": target}
+    return {
+        "sections": total,
+        "written": done,
+        "percent": round(100 * done / total) if total else 0,
+        "words": words,
+        "word_target": target,
+    }

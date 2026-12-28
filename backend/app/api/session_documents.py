@@ -245,7 +245,7 @@ async def upload_documents_async(
             names=[name for _, name in staged])
     if not staged:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Ни один файл не удалось сохранить: "
             + "; ".join(f"{name}: {error}" for name, error in stage_failed),
         )
@@ -322,7 +322,7 @@ async def add_document_path(
 
     raw_path = str(payload.get("path") or "").strip()
     if not raw_path:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Не указан путь к файлу")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Не указан путь к файлу")
     # ТЗ (Фаза 9): нельзя выйти за пределы каталога сессии.
     path = await anyio.to_thread.run_sync(
         validate_session_import, session_id, raw_path)
@@ -455,7 +455,7 @@ def _ensure_session_category(category: DocumentCategory) -> DocumentCategory:
     """`global_knowledge` — категория только глобальной базы, не сессии (D11)."""
     if category is DocumentCategory.global_knowledge:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "Категория «global_knowledge» доступна только для глобальной базы знаний",
         )
     return category
@@ -478,7 +478,7 @@ def _parse_category(value: Any, default: DocumentCategory = DocumentCategory.tem
             category = DocumentCategory(str(value).strip())
         except ValueError as exc:
             raise HTTPException(
-                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
                 f"Неизвестная категория: {value}. Допустимо: "
                 + ", ".join(c.value for c in DocumentCategory),
             ) from exc
@@ -500,7 +500,7 @@ def _parse_role(value: str | None) -> ProjectDocRole | None:
     try:
         return ProjectDocRole(value)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             f"Неизвестная роль документа: {value}") from exc
 
 
@@ -509,5 +509,5 @@ def _parse_relation(value: str | None) -> RelationType:
     try:
         return RelationType(value or "cites")
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             f"Неизвестный тип связи: {value}") from exc

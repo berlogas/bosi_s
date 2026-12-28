@@ -63,7 +63,7 @@ def apply_runtime_env() -> None:
         ENVIRONMENT="test",
         DATA_DIR=str(data_dir),
         DATABASE_URL=f"sqlite:///{(data_dir / 'test.sqlite3').as_posix()}",
-        SECRET_KEY="test-secret-key-0123456789",
+        SECRET_KEY="test-secret-key-0123456789-abcdef",
         LLM_MODEL="ollama/qwen2.5:3b",
         EMBEDDING_MODEL="st-multi-qa-MiniLM-L6-cos-v1",
         LOG_LEVEL="WARNING",

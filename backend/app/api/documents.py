@@ -217,11 +217,11 @@ async def bulk_add(payload: dict[str, Any], request: Request,
     """Массовое добавление: `{"paths": [...], "tags": [...]}` (лимит 200 файлов)."""
     paths = payload.get("paths") or []
     if not isinstance(paths, list) or not paths:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             "Ожидается список `paths`")
     limit = 200
     if len(paths) > limit:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             f"За один раз не больше {limit} файлов")
     allowed = [str(p) for p in
                await anyio.to_thread.run_sync(lambda plist: [
@@ -292,10 +292,10 @@ async def bulk_async(payload: dict[str, Any], request: Request,
 
     paths = payload.get("paths") or []
     if not isinstance(paths, list) or not paths:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             "Ожидается список `paths`")
     if len(paths) > 200:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             "За один раз не больше 200 файлов")
     # Пути проверяются так же, как в `bulk_add`: без этого админ мог бы
     # проиндексировать любой файл на диске, минуя `ALLOW_EXTERNAL_IMPORT_PATHS`.
@@ -354,7 +354,7 @@ async def add_path(payload: dict[str, Any], request: Request,
                    db: Session = Depends(get_db)) -> DocumentOut:
     raw_path = str(payload.get("path") or "").strip()
     if not raw_path:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Не указан путь")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Не указан путь")
     path = await anyio.to_thread.run_sync(validate_global_import, raw_path)
     force_reindex = bool(payload.get("force_reindex"))
     ref = await _service().add_file(path, force_reindex=force_reindex)

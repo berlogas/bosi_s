@@ -71,7 +71,7 @@ def test_token_signed_with_another_key_rejected(admin_user) -> None:
 
     forged = jwt.encode({"sub": admin_user.id, "role": "admin", "type": "access",
                          "exp": datetime.now(UTC) + timedelta(hours=1)},
-                        "wrong-key", algorithm="HS256")
+                        "wrong-key-0123456789-0123456789abcd", algorithm="HS256")
     with pytest.raises(HTTPException):
         decode_token(forged)
 

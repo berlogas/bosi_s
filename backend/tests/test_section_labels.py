@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 from app.services.analyses import analyze_draft, render_gaps
-from app.services.section_labels import section_title
+from app.services.section_labels import canonical_section, section_title
 
 
 def test_section_title_keeps_english_name() -> None:
@@ -28,6 +28,12 @@ def test_own_section_name_is_not_replaced() -> None:
     """Свой раздел показываем как есть: «Раздел «» не написан» бесполезно."""
     assert section_title("Приложение А") == "Приложение А"
     assert section_title("") == ""
+
+
+def test_canonical_section_merges_aliases() -> None:
+    assert canonical_section("Conclusion") == canonical_section("Conclusions")
+    assert canonical_section("methods") == canonical_section("Materials and Methods")
+    assert canonical_section("Приложение А") == "приложение а"
 
 
 def test_gap_hint_names_section_in_both_languages() -> None:

@@ -450,6 +450,59 @@ describe('вкладка Проекты', () => {
     ).toBeInTheDocument()
   })
 
+  it('разбор черновика после смены проекта идёт в выбранный проект', async () => {
+    // Было: GeneratePanel запоминал project.id в useRef при первом монтировании,
+    // поэтому после переключения анализ уходил в прежний проект.
+    localStorage.removeItem('boasi_last_active_project_s-1')
+    const second = {
+      ...PROJECT,
+      id: 'p-2',
+      title: 'Новый проект',
+      created_at: '2026-10-02T00:00:00+00:00',
+      updated_at: '2026-10-02T00:00:00+00:00',
+    }
+    const { routes } = baseRoutes({
+      'GET /api/sessions/s-1/projects': [PROJECT, second],
+      'GET /api/sessions/s-1/projects/p-2/section-plans': [],
+      'GET /api/sessions/s-1/projects/p-2/section-versions': [],
+      'GET /api/sessions/s-1/projects/p-2/documents': [],
+      'GET /api/sessions/s-1/projects/p-2/progress': {
+        project_id: 'p-2',
+        status: 'planning',
+        sections: 0,
+        written: 0,
+        words: 0,
+        percent: 0,
+      },
+      'GET /api/sessions/s-1/projects/p-1/draft-analysis': {
+        has_gaps: false,
+        gaps: [],
+        by_severity: { high: 0, medium: 0, low: 0 },
+      },
+    })
+    const { calls } = mockApi(routes)
+
+    renderApp()
+
+    // По умолчанию открывается самый свежий проект — p-2.
+    await waitFor(() =>
+      expect(screen.getAllByText(/Новый проект/).length).toBeGreaterThan(0),
+    )
+    await userEvent.click(screen.getAllByText(/Статья о приливах/)[0])
+    await waitFor(() =>
+      expect(screen.getAllByText(/Статья о приливах/).length).toBeGreaterThan(1),
+    )
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Анализ' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Разбор черновика' }))
+
+    await waitFor(() => {
+      const call = calls.find((c) => c.url.includes('/draft-analysis'))
+      expect(call).toBeDefined()
+      expect(call?.url).toContain('/projects/p-1/draft-analysis')
+    })
+  })
+
   it('вид генерации уходит в запрос техническим значением', async () => {
     const { routes } = baseRoutes({
       'POST /api/sessions/s-1/projects/p-1/generate-v2': {

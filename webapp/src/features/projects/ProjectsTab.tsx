@@ -337,8 +337,15 @@ export function ProjectsTab({ sessionId, readOnly }: ProjectsTabProps) {
         onReorder={handleDragEnd}
       />
 
+      {/* Без key панели переиспользуются при смене проекта: локальное
+          состояние (в т.ч. замыкания на project.id) остаётся от прежнего. */}
       {selected ? (
-        <ProjectEditor sessionId={sessionId} project={selected} readOnly={readOnly} />
+        <ProjectEditor
+          key={selected.id}
+          sessionId={sessionId}
+          project={selected}
+          readOnly={readOnly}
+        />
       ) : null}
 
       {/* Подтверждение удаления проекта */}

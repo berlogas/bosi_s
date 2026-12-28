@@ -40,4 +40,15 @@ def section_title(name: str) -> str:
     return f"{title} ({clean})" if title else clean
 
 
-__all__ = ["SECTION_TITLES", "section_title"]
+def canonical_section(name: str) -> str:
+    """Ключ для сравнения разделов: «Conclusion» и «Conclusions» — одно.
+
+    Технические имена в планах остаются разными (это контракт API), но для
+    проверок «раздел написан?» синонимы должны считаться одним разделом —
+    иначе пустой план `Conclusions` затирает написанный `Conclusion`.
+    """
+    clean = (name or "").strip().lower()
+    return (SECTION_TITLES.get(clean) or clean).lower()
+
+
+__all__ = ["SECTION_TITLES", "canonical_section", "section_title"]

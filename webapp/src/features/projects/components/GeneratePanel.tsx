@@ -9,7 +9,7 @@ import {
   Tabs,
 } from '@mantine/core'
 import { IconSparkles, IconSearch, IconHistory } from '@tabler/icons-react'
-import React, { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useGenerateSectionV2, useSectionPlans, usePreGenerationCheck } from '../hooks'
 import { TaskPanel } from '../../../components/TaskPanel'
 import { useSessionIndexingTasks } from '../../../features/documents/queries'
@@ -53,11 +53,15 @@ export function GeneratePanel({
     sessionId,
     project.id,
   )
-  const draftAnalysis = React.useRef(() =>
-    import('../../../api/client').then((m) =>
-      m.client.draftAnalysis(sessionId, project.id),
-    ),
-  ).current
+  // Не useRef: проект меняется в том же компоненте, и ref запомнил бы
+  // первый project.id — анализ уходил бы за прежний проект после переключения.
+  const draftAnalysis = useCallback(
+    () =>
+      import('../../../api/client').then((m) =>
+        m.client.draftAnalysis(sessionId, project.id),
+      ),
+    [sessionId, project.id],
+  )
 
   const [draftAnalysisLoading, setDraftAnalysisLoading] = useState(false)
   const tasks = useSessionIndexingTasks(sessionId)

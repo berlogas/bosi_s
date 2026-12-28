@@ -18,21 +18,52 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.services.data_extract import DataSummary
-from app.services.generation import _sources_block, apply_style, normalize_sections, parse_citations
-from app.services.section_labels import section_title
+from app.services.generation import (
+    _sources_block,
+    apply_style,
+    citations_required,
+    normalize_sections,
+    parse_citations,
+)
+from app.services.section_labels import canonical_section, section_title
 
 # Абзац с числом или сильным утверждением требует ссылки.
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 NUMBER_RE = re.compile(r"\d")
+# Слово должно заканчиваться на границе: `выявлен` не совпадает с
+# «выявления» (описание цели, а не силовое утверждение). Для основ с
+# именными формами перечислены настоящие окончания вместо произвольного `\w*`.
 STRONG_CLAIM_RE = re.compile(
-    r"\b(значительн|существенн|подтвержд|доказал|обнаружен|обнаружил|"
-    r"превосход|превыш|установлен|выявлен|значимо|существенно)\w*",
+    r"\b(?:"
+    r"значительн\w*|существенн\w*|подтвержд\w*|"
+    r"доказал[аио]?|обнаружен\w*|обнаружил[аио]?|"
+    r"превосход\w*|превыш\w*|установлен\w*|"
+    r"выявлен(?:а|о|ы|ный|ная|ное|ные|ного|ной|ным|ными)?|"
+    r"значимо\w*"
+    r")\b",
     re.IGNORECASE,
 )
 METHODOLOGY_HINT_RE = re.compile(
     r"\b(метод|методик|методолог|оборудован|протокол|измерен|анализ)\w*",
     re.IGNORECASE,
 )
+# Явная пометка «это наши данные»: такие числа не требуют внешней ссылки.
+# Не является цитатой — `parse_citations()` её не видит.
+OWN_DATA_MARKER_RE = re.compile(
+    r"\[(?:own(?:\s+data)?|свои\s+данные|собственные\s+данные)\]",
+    re.IGNORECASE,
+)
+# Маркеры нумерованных списков (`1.`, `**2.`) — не утверждения.
+LIST_MARKER_RE = re.compile(r"^[*_\s]*\d+[.)]?[*_\s]*$")
+# Год, дата и код станции — идентификаторы, а не число, требующее ссылки.
+YEAR_RE = re.compile(r"\b(?:1[89]|20)\d{2}\b")
+DATE_RE = re.compile(r"\b(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])\b")
+STATION_RE = re.compile(r"\b[A-Z]{2,6}-\d+\b")
+# Список литературы сам по себе ссылками и цитироваться не должен.
+BIBLIOGRAPHY_SECTIONS = {
+    "references", "reference", "bibliography", "sources",
+    "список литературы", "литература",
+}
 
 
 # --------------------------------------------------------------------------- пробелы
@@ -95,13 +126,34 @@ def _sentences(text: str) -> list[tuple[int, str]]:
     return result
 
 
+def _has_citable_number(sentence: str) -> bool:
+    """Есть ли число, которое реально нуждается в ссылке.
+
+    Год, дата и код станции — идентификаторы: `2024 год`, `21.04`, `BRS-07`
+    не являются количественным утверждением и ссылки не требуют.
+    """
+    cleaned = YEAR_RE.sub(" ", sentence)
+    cleaned = DATE_RE.sub(" ", cleaned)
+    cleaned = STATION_RE.sub(" ", cleaned)
+    return bool(NUMBER_RE.search(cleaned))
+
+
 def find_citation_gaps(text: str, *, where: str = "черновик") -> list[DraftGap]:
-    """Утверждения с числами или силовыми словами без ссылки `[n]`."""
+    """Утверждения с числами или силовыми словами без ссылки `[n]`.
+
+    Не считаются утверждениями маркеры нумерованных списков, одни лишь
+    идентификаторы (года, даты, коды станций) и предложения, явно помеченные
+    как собственные данные: `[own]`, `[own data]`, `[свои данные]`.
+    """
     gaps: list[DraftGap] = []
     for line_no, sentence in _sentences(text):
+        if LIST_MARKER_RE.fullmatch(sentence):
+            continue
+        if OWN_DATA_MARKER_RE.search(sentence):
+            continue
         if parse_citations(sentence):
             continue
-        has_number = bool(NUMBER_RE.search(sentence))
+        has_number = _has_citable_number(sentence)
         has_claim = bool(STRONG_CLAIM_RE.search(sentence))
         if not (has_number or has_claim):
             continue
@@ -119,13 +171,24 @@ def find_citation_gaps(text: str, *, where: str = "черновик") -> list[Dr
 
 
 def find_structure_gaps(sections: Sequence[dict[str, Any]]) -> list[DraftGap]:
-    """Обязательные разделы, которых ещё нет."""
+    """Обязательные разделы, которых ещё нет.
+
+    «Conclusion» и «Conclusions» (как и другие синонимы из `SECTION_TITLES`)
+    считаются одним разделом: в проекте может быть пустой план-дубль рядом с
+    написанным, и он не должен давать ложный high-пробел.
+    """
+    written = {
+        canonical_section(str(s.get("name") or ""))
+        for s in sections
+        if (s.get("content_md") or "").strip()
+    }
     gaps: list[DraftGap] = []
     for section in sections:
         if not section.get("required"):
             continue
-        content = (section.get("content_md") or "").strip()
-        if content:
+        if (section.get("content_md") or "").strip():
+            continue
+        if canonical_section(str(section.get("name") or "")) in written:
             continue
         gaps.append(DraftGap(
             kind="missing_section", severity="high", where=section["name"],
@@ -161,8 +224,14 @@ def analyze_draft(sections: Sequence[dict[str, Any]]) -> DraftAnalysis:
         analysis.words += len(content.split())
         analysis.citations_found = sorted(set(analysis.citations_found)
                                           | set(parse_citations(content)))
-        analysis.gaps.extend(find_citation_gaps(content, where=section["name"]))
-        analysis.gaps.extend(find_methodology_gaps(content, where=section["name"]))
+        name = section["name"]
+        # Список литературы сам не цитируется; «свои» разделы (Methods) по
+        # тому же правилу, что и генерация, не обязаны ссылаться на источники.
+        if canonical_section(name) in BIBLIOGRAPHY_SECTIONS:
+            continue
+        if citations_required(name):
+            analysis.gaps.extend(find_citation_gaps(content, where=name))
+        analysis.gaps.extend(find_methodology_gaps(content, where=name))
     analysis.gaps.extend(find_structure_gaps(normalized))
     analysis.gaps.sort(key=lambda g: ({"high": 0, "medium": 1, "low": 2}[g.severity],
                                       g.where, g.line or 0))

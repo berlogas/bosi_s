@@ -23,7 +23,7 @@ from app.services.analyses import (
     report_prompt,
     written_sections,
 )
-from app.services.generation import normalize_sections
+from app.services.generation import normalize_sections, parse_citations
 
 
 # --------------------------------------------------------------------------- цитаты
@@ -58,6 +58,17 @@ def test_plain_sentence_is_not_a_gap() -> None:
     assert find_citation_gaps("В работе рассматриваются две станции.") == []
 
 
+def test_strong_claim_requires_word_boundary() -> None:
+    """«Для выявления трендов» — цель, а не утверждение; «выявлено» — утверждение."""
+    assert find_citation_gaps(
+        "Продолжить мониторинг для выявления долгосрочных трендов."
+    ) == []
+    assert [g.kind for g in find_citation_gaps("Было выявлено снижение температуры.")
+            ] == ["weak_claim"]
+    assert [g.kind for g in find_citation_gaps("Получены значительные изменения.")
+            ] == ["weak_claim"]
+
+
 def test_gap_records_line_number() -> None:
     text = "Введение.\n\nНаше значение 0,42 превышает среднее."
     gaps = find_citation_gaps(text)
@@ -66,6 +77,41 @@ def test_gap_records_line_number() -> None:
 
 def test_headings_and_list_items_are_ignored() -> None:
     assert find_citation_gaps("## Заголовок 2024\n- пункт 1\n- пункт 2") == []
+
+
+def test_years_dates_and_station_codes_are_not_gaps() -> None:
+    assert find_citation_gaps(
+        "Съёмки BRS-07 и BRS-08 проведены 21.04 в 2024 году."
+    ) == []
+
+
+def test_numbered_list_markers_are_not_gaps() -> None:
+    assert find_citation_gaps(
+        "1. Архив наблюдений (2019–2024).\n**2. Методика (2020)."
+    ) == []
+
+
+def test_own_data_marker_suppresses_citation_gap() -> None:
+    assert find_citation_gaps("Температура 2,1–2,6 °C [own].") == []
+    assert find_citation_gaps("Рост 30% [own data] подтверждает гипотезу.") == []
+    assert find_citation_gaps("Значение 2,1 °C [свои данные].") == []
+    # Пометка не превращается в ссылку.
+    assert parse_citations("Значение 2,1 °C [own].") == []
+
+
+def test_bibliography_is_not_checked_for_citations() -> None:
+    sections = normalize_sections([
+        {"name": "References", "content_md": "1. Иванов, наблюдения 2020 года."},
+    ])
+    assert analyze_draft(sections).gaps == []
+
+
+def test_methods_do_not_require_citations_in_analysis() -> None:
+    """То же правило, что и при генерации: своя методика ссылкой не подкрепляется."""
+    sections = normalize_sections([
+        {"name": "Methods", "content_md": "Использовались фильтры 0,7 мкм."},
+    ])
+    assert analyze_draft(sections).gaps == []
 
 
 # --------------------------------------------------------------------------- методика
@@ -98,6 +144,23 @@ def test_missing_required_sections_are_gaps() -> None:
 def test_optional_missing_section_is_not_a_gap() -> None:
     sections = normalize_sections([{"name": "Приложение", "required": False}])
     assert find_structure_gaps(sections) == []
+
+
+def test_written_alias_closes_missing_section_gap() -> None:
+    """Пустой `Conclusions` рядом с написанным `Conclusion` — не пробел."""
+    sections = normalize_sections([
+        {"name": "Conclusion", "content_md": "Выводы [1]."},
+        {"name": "Conclusions", "content_md": ""},
+    ])
+    assert find_structure_gaps(sections) == []
+
+
+def test_empty_aliases_still_produce_a_gap() -> None:
+    sections = normalize_sections([
+        {"name": "Conclusion", "content_md": ""},
+        {"name": "Conclusions", "content_md": ""},
+    ])
+    assert len(find_structure_gaps(sections)) == 2
 
 
 # --------------------------------------------------------------------------- сводный разбор

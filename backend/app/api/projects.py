@@ -824,19 +824,20 @@ def rollback_section(
     version_id = payload["version_id"]
 
     service = ProjectService()
-    version = service.rollback_section(db, plan_id, version_id, user)
+    with atomic(db):
+        version = service.rollback_section(db, plan_id, version_id, user)
 
-    audit(
-        db,
-        action="project.section.rollback",
-        actor=user,
-        target_type="project",
-        target_id=project.id,
-        **_meta(request),
-        section_plan_id=plan_id,
-        version_id=version.id,
-        rolled_back_to=version_id,
-    )
+        audit(
+            db,
+            action="project.section.rollback",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            section_plan_id=plan_id,
+            version_id=version.id,
+            rolled_back_to=version_id,
+        )
 
     return {"version_id": version.id, "status": version.status.value}
 
@@ -856,18 +857,19 @@ def approve_section(
     version_id = payload["version_id"]
 
     service = ProjectService()
-    version = service.approve_section_version(db, plan_id, version_id, user)
+    with atomic(db):
+        version = service.approve_section_version(db, plan_id, version_id, user)
 
-    audit(
-        db,
-        action="project.section.approve",
-        actor=user,
-        target_type="project",
-        target_id=project.id,
-        **_meta(request),
-        section_plan_id=plan_id,
-        version_id=version.id,
-    )
+        audit(
+            db,
+            action="project.section.approve",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            section_plan_id=plan_id,
+            version_id=version.id,
+        )
 
     return {"version_id": version.id, "status": version.status.value}
 

@@ -65,40 +65,41 @@ async def chat_query(
         use_cache=not payload.no_cache,
     )
 
-    if not result.from_cache:
-        messages_repo.save_exchange(
-            db,
-            user=user,
-            question=payload.query,
-            answer=result.answer.formatted_answer,
-            session_id=session.id,
-            mode=payload.mode,
-            sources=result.sources,
-            cost=result.answer.cost,
-            duration_seconds=result.answer.seconds,
-            token_counts=result.answer.token_counts,
-            checks=result.checks,
-        )
+    with atomic(db):
+        if not result.from_cache:
+            messages_repo.save_exchange(
+                db,
+                user=user,
+                question=payload.query,
+                answer=result.answer.formatted_answer,
+                session_id=session.id,
+                mode=payload.mode,
+                sources=result.sources,
+                cost=result.answer.cost,
+                duration_seconds=result.answer.seconds,
+                token_counts=result.answer.token_counts,
+                checks=result.checks,
+            )
 
-    touch_session(
-        db,
-        session,
-        action_type="chat",
-        action_label=f"Вопрос: {payload.query[:60]}",
-        snapshot={"tab": "chat"},
-    )
-    audit(
-        db,
-        action="chat.query",
-        actor=user,
-        target_type="session",
-        target_id=session.id,
-        ip=_ip(request),
-        mode=payload.mode.value,
-        sources=len(result.sources),
-        from_cache=result.from_cache,
-        seconds=result.answer.seconds,
-    )
+        touch_session(
+            db,
+            session,
+            action_type="chat",
+            action_label=f"Вопрос: {payload.query[:60]}",
+            snapshot={"tab": "chat"},
+        )
+        audit(
+            db,
+            action="chat.query",
+            actor=user,
+            target_type="session",
+            target_id=session.id,
+            ip=_ip(request),
+            mode=payload.mode.value,
+            sources=len(result.sources),
+            from_cache=result.from_cache,
+            seconds=result.answer.seconds,
+        )
     leases.touch(session.id, 600)
 
     # Сохранить отчёт о цитировании для эндпоинта /api/citation-report

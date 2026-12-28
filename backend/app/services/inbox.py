@@ -62,6 +62,7 @@ from app.db.models import (
     User,
 )
 from app.db.repositories import documents as docs_repo
+from app.db.session import atomic
 
 log = logging.getLogger("boasi.inbox")
 
@@ -199,17 +200,17 @@ class InboxService:
         потерялся молча.
         """
         running = db.scalar(select(InboxRun).where(InboxRun.status == InboxRunStatus.running))
-        if running is not None:
-            self._fail_run(db, running, "Прогон прерван (процесс перезапущен).")
-        run = InboxRun(
-            trigger="manual",
-            status=InboxRunStatus.running,
-            inbox_dir=str(self.inbox_dir),
-            started_at=_now(),
-        )
-        db.add(run)
-        db.commit()
-        db.refresh(run)
+        with atomic(db):
+            if running is not None:
+                self._fail_run(db, running, "Прогон прерван (процесс перезапущен).")
+            run = InboxRun(
+                trigger="manual",
+                status=InboxRunStatus.running,
+                inbox_dir=str(self.inbox_dir),
+                started_at=_now(),
+            )
+            db.add(run)
+            db.commit()
         log.info("inbox: начат прогон %s актором %s", run.id, actor.username)
         return run
 
@@ -246,9 +247,12 @@ class InboxService:
         """Закрыть прогоны, оставшиеся `running` после рестарта, и убрать
         временные файлы `*.inbox-partial` из библиотеки."""
         closed = 0
-        for run in db.scalars(select(InboxRun).where(InboxRun.status == InboxRunStatus.running)):
-            self._fail_run(db, run, "Прогон прерван: процесс был перезапущен.")
-            closed += 1
+        with atomic(db):
+            for run in db.scalars(
+                select(InboxRun).where(InboxRun.status == InboxRunStatus.running)
+            ):
+                self._fail_run(db, run, "Прогон прерван: процесс был перезапущен.")
+                closed += 1
         for leftover in self.library_dir.rglob(f"*{_TEMP_SUFFIX}"):
             leftover.unlink(missing_ok=True)
             log.warning("inbox: убран незавершённый файл %s", leftover)
@@ -351,45 +355,48 @@ class InboxService:
             return
         if ref is None:
             # Точное совпадение содержимого с уже загруженным — это не ошибка.
-            row.status = InboxFileStatus.archived
-            row.stage = "archived"
-            row.reason_code = REASON_REPLACED
-            row.reason_text = "Такой файл уже есть в библиотеке — повторно не индексируем"
-            run.archived += 1
-            db.commit()
+            with atomic(db):
+                row.status = InboxFileStatus.archived
+                row.stage = "archived"
+                row.reason_code = REASON_REPLACED
+                row.reason_text = "Такой файл уже есть в библиотеке — повторно не индексируем"
+                run.archived += 1
+                db.commit()
             self._archive_file(db, row, path, keep_in_inbox=False)
             return
 
-        document = docs_repo.upsert_document(
-            db,
-            dockey=ref.dockey,
-            docname=ref.docname or path.stem,
-            title=ref.title or path.stem,
-            filename=path.name,
-            path=ref.path,
-            size_bytes=ref.size_bytes or row.size_bytes,
-            pages=ref.pages,
-            chunk_count=ref.chunk_count,
-            citation=ref.citation,
-            content_hash=ref.content_hash,
-            category=DocumentCategory.global_knowledge,
-            visibility=DocumentVisibility.global_,
-            session_id=None,
-            source="inbox",
-            owner_user_id=actor.id,
-            added_by=actor.id,
-        )
-        row.document_id = document.id
-        row.status = InboxFileStatus.indexed
-        row.stage = "indexed"
-        run.indexed += 1
-        db.commit()
+        with atomic(db):
+            document = docs_repo.upsert_document(
+                db,
+                dockey=ref.dockey,
+                docname=ref.docname or path.stem,
+                title=ref.title or path.stem,
+                filename=path.name,
+                path=ref.path,
+                size_bytes=ref.size_bytes or row.size_bytes,
+                pages=ref.pages,
+                chunk_count=ref.chunk_count,
+                citation=ref.citation,
+                content_hash=ref.content_hash,
+                category=DocumentCategory.global_knowledge,
+                visibility=DocumentVisibility.global_,
+                session_id=None,
+                source="inbox",
+                owner_user_id=actor.id,
+                added_by=actor.id,
+            )
+            row.document_id = document.id
+            row.status = InboxFileStatus.indexed
+            row.stage = "indexed"
+            run.indexed += 1
+            db.commit()
 
         # ---- 3. безопасный перенос в библиотеку
-        final = self._archive_file(db, row, path, document=document)
-        if final is not None:
-            run.archived += 1
-        db.commit()
+        with atomic(db):
+            final = self._archive_file(db, row, path, document=document)
+            if final is not None:
+                run.archived += 1
+            db.commit()
 
     def _reject(self, db: Session, run: InboxRun, row: InboxFile, code: str, text: str) -> None:
         row.status = InboxFileStatus.rejected

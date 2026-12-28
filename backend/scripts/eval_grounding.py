@@ -61,15 +61,18 @@ async def run(args: argparse.Namespace) -> tuple[int, dict[str, Any] | None]:
         return 2, None
 
     # Поиск без LLM-сводок: быстрый и офлайновый (SPICE_REPORT §3.3).
-    pqa_settings = (build_pqa_settings(answer={"evidence_skip_summary": True})
-                    if args.retrieval_only else None)
-    service = PaperQA2Service(collection="eval", chunk_store=MemoryChunkStore(),
-                              pqa_settings=pqa_settings)
+    pqa_settings = (
+        build_pqa_settings(answer={"evidence_skip_summary": True}) if args.retrieval_only else None
+    )
+    service = PaperQA2Service(
+        collection="eval", chunk_store=MemoryChunkStore(), pqa_settings=pqa_settings
+    )
 
     indexed = await service.add_files(dataset.document_paths())
     if indexed.failed:
-        print("Не проиндексированы: "
-              + ", ".join(path for path, _ in indexed.failed), file=sys.stderr)
+        print(
+            "Не проиндексированы: " + ", ".join(path for path, _ in indexed.failed), file=sys.stderr
+        )
         return 2, None
     if not indexed.added:
         print("Ни один документ не проиндексирован", file=sys.stderr)
@@ -77,14 +80,12 @@ async def run(args: argparse.Namespace) -> tuple[int, dict[str, Any] | None]:
 
     cases = dataset.cases[: args.limit] if args.limit else dataset.cases
     mode = "поиск" if args.retrieval_only else "поиск + ответ LLM"
-    print(f"Режим: {mode} | документов: {len(indexed.added)} | "
-          f"вопросов: {len(cases)}")
+    print(f"Режим: {mode} | документов: {len(indexed.added)} | вопросов: {len(cases)}")
 
     results: list[CaseResult] = []
     for case in cases:
         started = time.perf_counter()
-        chunks, session = await service.get_evidence(case.question,
-                                                     k=args.k or None)
+        chunks, session = await service.get_evidence(case.question, k=args.k or None)
         contexts = [chunk.text for chunk in chunks]
 
         answer = ""
@@ -120,8 +121,7 @@ async def run(args: argparse.Namespace) -> tuple[int, dict[str, Any] | None]:
     payload: dict[str, Any] | None = None
     if args.json:
         # запись файла — в main(): блокирующий ввод-вывод в async не пишем
-        payload = {"mode": mode, "summary": summary,
-                   "results": [r.to_dict() for r in results]}
+        payload = {"mode": mode, "summary": summary, "results": [r.to_dict() for r in results]}
 
     return _check_thresholds(summary, args), payload
 
@@ -146,30 +146,30 @@ def _check_thresholds(summary: dict[str, Any], args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Эталон обоснованности ответов (Фаза 10)")
-    parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET,
-                        help="путь к dataset.json")
-    parser.add_argument("--retrieval-only", action="store_true",
-                        help="только поиск, без LLM (офлайн и быстро)")
-    parser.add_argument("--limit", type=int, default=0,
-                        help="сколько вопросов считать (0 = все)")
-    parser.add_argument("--k", type=int, default=0,
-                        help="сколько контекстов брать на вопрос (0 = из конфига)")
+    parser = argparse.ArgumentParser(description="Эталон обоснованности ответов (Фаза 10)")
+    parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET, help="путь к dataset.json")
+    parser.add_argument(
+        "--retrieval-only", action="store_true", help="только поиск, без LLM (офлайн и быстро)"
+    )
+    parser.add_argument("--limit", type=int, default=0, help="сколько вопросов считать (0 = все)")
+    parser.add_argument(
+        "--k", type=int, default=0, help="сколько контекстов брать на вопрос (0 = из конфига)"
+    )
     parser.add_argument("--json", type=Path, help="куда записать отчёт JSON")
-    parser.add_argument("--verbose", action="store_true",
-                        help="печатать тексты ответов")
-    parser.add_argument("--min-context-hit", type=float, default=None,
-                        help="порог context_hit_rate для CI")
-    parser.add_argument("--min-answer-support", type=float, default=None,
-                        help="порог answer_support_rate для CI")
-    parser.add_argument("--min-grounded", type=float, default=None,
-                        help="порог grounded_ratio для CI")
+    parser.add_argument("--verbose", action="store_true", help="печатать тексты ответов")
+    parser.add_argument(
+        "--min-context-hit", type=float, default=None, help="порог context_hit_rate для CI"
+    )
+    parser.add_argument(
+        "--min-answer-support", type=float, default=None, help="порог answer_support_rate для CI"
+    )
+    parser.add_argument(
+        "--min-grounded", type=float, default=None, help="порог grounded_ratio для CI"
+    )
     args = parser.parse_args()
     code, payload = asyncio.run(run(args))
     if payload is not None and args.json:
-        args.json.write_text(json.dumps(payload, ensure_ascii=False, indent=2),
-                             encoding="utf-8")
+        args.json.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"Отчёт: {args.json}")
     return code
 

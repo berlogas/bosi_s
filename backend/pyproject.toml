@@ -32,3 +32,5 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # В тестах аннотации фикстур избыточны, assert вместо S101
 "tests/*" = ["ANN", "E501", "S101", "B011", "ASYNC240"]
+# create_admin.py вставляет путь в sys.path перед импортами приложения.
+"scripts/create_admin.py" = ["E402"]

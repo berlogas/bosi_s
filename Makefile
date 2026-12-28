@@ -21,11 +21,11 @@ test-integration: ## интеграционные тесты с живым Ollam
 	cd $(BACKEND) && ../$(PY) -m pytest -m integration -q
 
 lint: ## статическая проверка (ruff check + format --check)
-	$(PY) -m ruff check $(BACKEND)/app $(BACKEND)/tests
-	$(PY) -m ruff format --check $(BACKEND)/app $(BACKEND)/tests
+	$(PY) -m ruff check $(BACKEND)/app $(BACKEND)/tests $(BACKEND)/scripts
+	$(PY) -m ruff format --check $(BACKEND)/app $(BACKEND)/tests $(BACKEND)/scripts
 
 format: ## форматирование backend (ruff format)
-	$(PY) -m ruff format $(BACKEND)/app $(BACKEND)/tests
+	$(PY) -m ruff format $(BACKEND)/app $(BACKEND)/tests $(BACKEND)/scripts
 
 warm-embedding: ## заранее скачать модель эмбеддингов в HF_HOME (для оффлайн-запуска)
 	$(PY) -c "import os; from app.config import get_settings; from sentence_transformers import SentenceTransformer; name=get_settings().embedding_model.removeprefix('st-'); print('качаю', name); SentenceTransformer(name); print('ok')"

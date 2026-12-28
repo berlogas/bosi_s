@@ -49,8 +49,10 @@ async def main() -> int:
             print(f"  {label}: коллекция пуста, пропуск")
             continue
         result = await service.rebuild_index(drop_embeddings=True)
-        print(f"  {label}: документов={result['documents']} "
-              f"чанков={result['chunks']} за {result['seconds']}с")
+        print(
+            f"  {label}: документов={result['documents']} "
+            f"чанков={result['chunks']} за {result['seconds']}с"
+        )
 
     await registry.persist_global()
     print("Готово. Перезапустите backend.")

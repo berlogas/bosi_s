@@ -102,12 +102,14 @@ class Profiler:
         scope = getattr(args[0], "collection", "")
         where = "session" if str(scope).startswith("session") else "global"
         mode = "без сводок" if kwargs.get("skip_summary") else "сводки"
-        self.stages.append(Stage(
-            f"сводки {where} ({mode})",
-            time.perf_counter() - start,
-            len(result[1].contexts),
-            parallel=True,
-        ))
+        self.stages.append(
+            Stage(
+                f"сводки {where} ({mode})",
+                time.perf_counter() - start,
+                len(result[1].contexts),
+                parallel=True,
+            )
+        )
         return result
 
     async def ask(self, original: Any, *args: Any, **kwargs: Any) -> Any:
@@ -127,13 +129,15 @@ class Profiler:
     async def evidence(self, original: Any, *args: Any, **kwargs: Any) -> Any:
         start = time.perf_counter()
         result = await original(*args, **kwargs)
-        self.stages.append(Stage("evidence (сводки + rerank)",
-                                 time.perf_counter() - start, len(result)))
+        self.stages.append(
+            Stage("evidence (сводки + rerank)", time.perf_counter() - start, len(result))
+        )
         return result
 
 
-async def profile_once(query: str, session_id: str | None, mode: SearchMode,
-                       k: int, max_sources: int) -> float:
+async def profile_once(
+    query: str, session_id: str | None, mode: SearchMode, k: int, max_sources: int
+) -> float:
     profiler = Profiler()
     profiler.install()
     try:
@@ -141,8 +145,14 @@ async def profile_once(query: str, session_id: str | None, mode: SearchMode,
         start = time.perf_counter()
         with session_scope() as db:
             result = await service.answer(
-                db, query=query, session_id=session_id, mode=mode,
-                k=k, max_sources=max_sources, use_cache=False)
+                db,
+                query=query,
+                session_id=session_id,
+                mode=mode,
+                k=k,
+                max_sources=max_sources,
+                use_cache=False,
+            )
         total = time.perf_counter() - start
     finally:
         profiler.remove()
@@ -154,8 +164,10 @@ async def profile_once(query: str, session_id: str | None, mode: SearchMode,
     rest = total - profiler.sum_seconds()
     print(f"  {'постобработка (цитаты, grounding)':<38}{rest:7.1f}s   -> -")
     print(f"  {'ВСЕГО':<38}{total:7.1f}s")
-    print(f"Источников в ответе: {len(result.sources)} "
-          f"(процитировано: {result.stats['citations']['cited']})")
+    print(
+        f"Источников в ответе: {len(result.sources)} "
+        f"(процитировано: {result.stats['citations']['cited']})"
+    )
     print(f"Текст: {result.answer.formatted_answer.strip()[:200]}")
     return total
 
@@ -163,15 +175,18 @@ async def profile_once(query: str, session_id: str | None, mode: SearchMode,
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("query", help="вопрос для замера")
-    parser.add_argument("--session-id", default=None,
-                        help="сессия; без неё доступна только глобальная база")
-    parser.add_argument("--mode", default="hybrid",
-                        choices=[m.value for m in SearchMode])
+    parser.add_argument(
+        "--session-id", default=None, help="сессия; без неё доступна только глобальная база"
+    )
+    parser.add_argument("--mode", default="hybrid", choices=[m.value for m in SearchMode])
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--max-sources", type=int, default=8)
-    parser.add_argument("--repeat", type=int, default=1,
-                        help="сколько раз замерить: LLM недетерминирован, "
-                             "разброс времени бывает в разы")
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="сколько раз замерить: LLM недетерминирован, разброс времени бывает в разы",
+    )
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.ERROR)
@@ -179,23 +194,28 @@ async def main() -> int:
 
     settings = get_settings()
     print(f"Модель: {settings.llm_model}")
-    print(f"Сводки: evidence_skip_summary={settings.evidence_skip_summary}, "
-          f"evidence_k={settings.evidence_k}, "
-          f"max_concurrent_requests={settings.max_concurrent_requests}")
+    print(
+        f"Сводки: evidence_skip_summary={settings.evidence_skip_summary}, "
+        f"evidence_k={settings.evidence_k}, "
+        f"max_concurrent_requests={settings.max_concurrent_requests}"
+    )
     print(f"Эмбеддинги: {settings.embedding_model}")
 
     times = []
     for attempt in range(1, args.repeat + 1):
         print(f"\n=== прогон {attempt} из {args.repeat} ===")
-        times.append(await profile_once(
-            args.query, args.session_id, SearchMode(args.mode),
-            args.k, args.max_sources))
+        times.append(
+            await profile_once(
+                args.query, args.session_id, SearchMode(args.mode), args.k, args.max_sources
+            )
+        )
 
     if len(times) > 1:
-        print(f"\nВремя по прогонам: "
-              f"{', '.join(f'{t:.1f}s' for t in times)}")
-        print(f"Минимум {min(times):.1f}s, максимум {max(times):.1f}s — "
-              "разброс объясняет, от чего настраивать.")
+        print(f"\nВремя по прогонам: {', '.join(f'{t:.1f}s' for t in times)}")
+        print(
+            f"Минимум {min(times):.1f}s, максимум {max(times):.1f}s — "
+            "разброс объясняет, от чего настраивать."
+        )
     return 0
 
 

@@ -49,8 +49,13 @@ def main() -> int:
         if existing:
             print(f"{username}: уже есть, пропускаем")
             continue
-        create_user(db, username=username, password=PASSWORD, role=role,
-                    hashed_password=hash_password(PASSWORD))
+        create_user(
+            db,
+            username=username,
+            password=PASSWORD,
+            role=role,
+            hashed_password=hash_password(PASSWORD),
+        )
         db.commit()
         print(f"{username}: создан ({role.value})")
 

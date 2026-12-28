@@ -40,10 +40,13 @@ TARGETS = (
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Перевод путей в относительные")
-    parser.add_argument("--dry-run", action="store_true",
-                        help="ничего не менять, только показать")
-    parser.add_argument("--extra-root", action="append", default=[],
-                        help="дополнительный корень DATA_DIR (записи из другой среды)")
+    parser.add_argument("--dry-run", action="store_true", help="ничего не менять, только показать")
+    parser.add_argument(
+        "--extra-root",
+        action="append",
+        default=[],
+        help="дополнительный корень DATA_DIR (записи из другой среды)",
+    )
     args = parser.parse_args()
 
     settings = get_settings()
@@ -76,8 +79,7 @@ def main() -> int:
             print(f"  {table}.{column} {row_id[:8]}: {raw} -> {new}")
             changed += 1
             if not args.dry_run:
-                con.execute(
-                    f'UPDATE "{table}" SET "{column}" = ? WHERE id = ?', (new, row_id))
+                con.execute(f'UPDATE "{table}" SET "{column}" = ? WHERE id = ?', (new, row_id))
     if not args.dry_run:
         con.commit()
     con.close()

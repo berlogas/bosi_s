@@ -38,8 +38,9 @@ REPORT = Path(__file__).resolve().parents[2] / ".run" / "style_probe.md"
 DEFAULT_PROJECT = "95e827bc-c046-4ffc-a129-64869163b75f"
 
 
-async def probe(project_id: str, section: str, question: str,
-                style_keys: list[str], words: int) -> None:
+async def probe(
+    project_id: str, section: str, question: str, style_keys: list[str], words: int
+) -> None:
     registry = ServiceRegistry()
 
     with session_scope() as db:
@@ -49,10 +50,12 @@ async def probe(project_id: str, section: str, question: str,
         session = db.get(ResearchSession, project.session_id)
         started = time.perf_counter()
         sources, _stats = await RagFusionService(registry).retrieve(
-            db, query=question, session_id=session.id,
-            mode=SearchMode.project_focus, k=15)
-        print(f"источников: {len(sources)} · сборка контекста: "
-              f"{time.perf_counter() - started:.1f} с", flush=True)
+            db, query=question, session_id=session.id, mode=SearchMode.project_focus, k=15
+        )
+        print(
+            f"источников: {len(sources)} · сборка контекста: {time.perf_counter() - started:.1f} с",
+            flush=True,
+        )
         if not sources:
             raise SystemExit("в контексте нет источников — сравнивать нечего")
 
@@ -64,47 +67,63 @@ async def probe(project_id: str, section: str, question: str,
             # иначе пришлось бы править его между прогонами.
             text_style = style_prompt(key, section)
             prompt = gen.build_prompt(
-                section, question, sources,
+                section,
+                question,
+                sources,
                 language=registry.app.answer_language,
-                word_target=words, style=text_style or None,
-                require_citations=gen.citations_required(section))
+                word_target=words,
+                style=text_style or None,
+                require_citations=gen.citations_required(section),
+            )
             started = time.perf_counter()
-            text = await registry.session_service(session.id).complete(
-                prompt, name="section")
+            text = await registry.session_service(session.id).complete(prompt, name="section")
             elapsed = time.perf_counter() - started
             # Проверка цитат обязательна: стиль, забывший про ссылки,
             # даст красивый текст без источников — это провал, а не успех.
             check = gen.validate_citations(
-                text, len(sources),
-                require_any=gen.citations_required(section))
+                text, len(sources), require_any=gen.citations_required(section)
+            )
             words = len(text.split())
             cited = len(gen.CITE_RE.findall(text))
             bad = len(check.dangling)
-            print(f"  {title}: {words} слов, цитат {cited}, битых {bad}, "
-                  f"{elapsed:.0f} с", flush=True)
+            print(
+                f"  {title}: {words} слов, цитат {cited}, битых {bad}, {elapsed:.0f} с", flush=True
+            )
             rows.append((title, key, elapsed, words, cited, bad, text))
 
     _report(section, question, len(sources), rows)
 
 
-def _report(section: str, question: str, sources: int,
-            rows: list[tuple[str, str, float, int, int, int, str]]) -> None:
+def _report(
+    section: str,
+    question: str,
+    sources: int,
+    rows: list[tuple[str, str, float, int, int, int, str]],
+) -> None:
     """Отчёт в файл: тексты длинные, в консоль не помещаются."""
-    lines = [f"# Сравнение стилей: раздел «{section}»",
-             "",
-             f"Вопрос: {question}",
-             "",
-             f"Источников в контексте: {sources}. Один и тот же контекст "
-             "для всех стилей — различается только промпт.",
-             "",
-             "| Стиль | Слов | Цитат | Битых ссылок | Секунд |",
-             "|---|---:|---:|---:|---:|"]
+    lines = [
+        f"# Сравнение стилей: раздел «{section}»",
+        "",
+        f"Вопрос: {question}",
+        "",
+        f"Источников в контексте: {sources}. Один и тот же контекст "
+        "для всех стилей — различается только промпт.",
+        "",
+        "| Стиль | Слов | Цитат | Битых ссылок | Секунд |",
+        "|---|---:|---:|---:|---:|",
+    ]
     for title, _key, elapsed, words, cited, bad, _text in rows:
-        lines.append(f"| {title} | {words} | {cited} | {bad} | "
-                     f"{elapsed:.0f} |")
+        lines.append(f"| {title} | {words} | {cited} | {bad} | {elapsed:.0f} |")
     for title, key, elapsed, words, cited, bad, text in rows:
-        lines += ["", "---", "", f"## {title} (`{key}`) — {words} слов, {cited} "
-                  f"цитат, битых {bad}, {elapsed:.0f} с", "", text, ""]
+        lines += [
+            "",
+            "---",
+            "",
+            f"## {title} (`{key}`) — {words} слов, {cited} цитат, битых {bad}, {elapsed:.0f} с",
+            "",
+            text,
+            "",
+        ]
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text("\n".join(lines), encoding="utf-8")
     print(f"\nотчёт: {REPORT}")

@@ -68,9 +68,10 @@ def apply_runtime_env() -> None:
         EMBEDDING_MODEL="st-multi-qa-MiniLM-L6-cos-v1",
         LOG_LEVEL="WARNING",
     )
+
+
 REGENERATE_HINT = (
-    "починить: cd webapp && npm run codegen "
-    "&& git add openapi/spec.json src/api/schema.ts"
+    "починить: cd webapp && npm run codegen && git add openapi/spec.json src/api/schema.ts"
 )
 
 # Отчёт печатается по-русски, а локаль консоли на машине разработчика и на
@@ -286,9 +287,9 @@ def main(argv: list[str] | None = None) -> int:
                 traceback.format_exc().rstrip(),
             ]
         )
-        headline = (
-            f"сверку выполнить не удалось: {type(exc).__name__}: {exc}"
-        )[:MAX_ANNOTATION_CHARS]
+        headline = (f"сверку выполнить не удалось: {type(exc).__name__}: {exc}")[
+            :MAX_ANNOTATION_CHARS
+        ]
         exit_code = 2
     else:
         headline = None

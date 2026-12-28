@@ -50,10 +50,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Линт (ruff)
-        run: python -m ruff check app tests
+        run: python -m ruff check app tests scripts
 
       - name: Формат (ruff format)
-        run: python -m ruff format --check app tests
+        run: python -m ruff format --check app tests scripts
 
       # Ловит ситуацию «поправили модель или эндпоинт, а openapi не
       # перегенерировали»: типы фронта собираются из того же файла, и расхождение

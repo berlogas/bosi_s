@@ -39,17 +39,20 @@ def list_users() -> int:
         print(f"Пользователей: {len(users)}\n")
         for user in users:
             state = "активен" if user.is_active else "ЗАБЛОКИРОВАН"
-            last = (user.last_login_at.strftime("%Y-%m-%d %H:%M")
-                    if user.last_login_at else "ни разу")
-            print(f"  {user.username:<20} {user.role.value:<11} {state:<14} "
-                  f"создан {user.created_at:%Y-%m-%d}   вход: {last}")
+            last = (
+                user.last_login_at.strftime("%Y-%m-%d %H:%M") if user.last_login_at else "ни разу"
+            )
+            print(
+                f"  {user.username:<20} {user.role.value:<11} {state:<14} "
+                f"создан {user.created_at:%Y-%m-%d}   вход: {last}"
+            )
     return 0
 
 
 def show_usage() -> int:
     print("Укажите логин. Кого можно выбрать — выше.")
     print("Сброс пароля конкретному пользователю:")
-    print('    reset_password.py <логин>')
+    print("    reset_password.py <логин>")
     print('    reset_password.py <логин> --password "новый-пароль"')
     return 0
 
@@ -75,10 +78,11 @@ def reset(username: str, password: str | None) -> int:
         user.hashed_password = hash_password(password)
         user.updated_at = utcnow()
         # пароль сменился — прежние refresh-токены больше не действуют
-        revoked = (db.query(RefreshToken)
-                     .filter(RefreshToken.user_id == user.id,
-                             RefreshToken.revoked_at.is_(None))
-                     .update({"revoked_at": utcnow()}, synchronize_session=False))
+        revoked = (
+            db.query(RefreshToken)
+            .filter(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+            .update({"revoked_at": utcnow()}, synchronize_session=False)
+        )
         db.commit()
         print(f"Пароль пользователя «{username}» изменён.")
         print(f"Отозвано активных refresh-токенов: {revoked}")

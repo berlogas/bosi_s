@@ -73,8 +73,9 @@ def _plan_sections() -> list[dict[str, object]]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fresh", action="store_true",
-                        help="создать отдельный проект без готовых разделов")
+    parser.add_argument(
+        "--fresh", action="store_true", help="создать отдельный проект без готовых разделов"
+    )
     args = parser.parse_args()
 
     title = f"{PROJECT_TITLE} (ручной тест)" if args.fresh else PROJECT_TITLE
@@ -84,23 +85,23 @@ def main() -> None:
         raise SystemExit(f"группа стилей {style_key!r} не найдена в справочнике")
 
     with session_scope() as db:
-        session = db.query(ResearchSession).filter(
-            ResearchSession.title == SESSION_TITLE).first()
+        session = db.query(ResearchSession).filter(ResearchSession.title == SESSION_TITLE).first()
         if session is None:
             raise SystemExit(
                 f"сессия {SESSION_TITLE!r} не найдена — загрузите документы "
-                "через интерфейс или создайте сессию с таким названием")
+                "через интерфейс или создайте сессию с таким названием"
+            )
 
-        project = db.query(Project).filter(
-            Project.session_id == session.id,
-            Project.title == title).first()
+        project = (
+            db.query(Project)
+            .filter(Project.session_id == session.id, Project.title == title)
+            .first()
+        )
         created = project is None
         if project is None:
             project = Project(
-                session_id=session.id,
-                title=title,
-                target_journal=style_key,
-                status="planning")
+                session_id=session.id, title=title, target_journal=style_key, status="planning"
+            )
             db.add(project)
             db.flush()
             ProjectService().set_section_plans(db, project, _plan_sections())
@@ -125,20 +126,28 @@ def main() -> None:
             if document is None:
                 missing.append(f"нет документа {relative} в базе")
                 continue
-            already = db.query(DocumentLink).filter(
-                DocumentLink.project_id == project.id,
-                DocumentLink.document_id == document.id).first()
+            already = (
+                db.query(DocumentLink)
+                .filter(
+                    DocumentLink.project_id == project.id, DocumentLink.document_id == document.id
+                )
+                .first()
+            )
             if already is not None:
                 continue
-            db.add(DocumentLink(
-                document_id=document.id, session_id=session.id,
-                project_id=project.id, role=ProjectDocRole(role),
-                relation="cites"))
+            db.add(
+                DocumentLink(
+                    document_id=document.id,
+                    session_id=session.id,
+                    project_id=project.id,
+                    role=ProjectDocRole(role),
+                    relation="cites",
+                )
+            )
             bound += 1
         for note in missing:
             print(f"ПРОПУЩЕНО: {note}")
-        print(f"привязано документов: {bound}" if bound
-              else "документы уже привязаны")
+        print(f"привязано документов: {bound}" if bound else "документы уже привязаны")
 
         print(f"\nсессия:  {session.id}")
         print(f"проект: {project.id}")

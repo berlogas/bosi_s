@@ -227,7 +227,9 @@ function FreeDocumentRow({
         <Select
           data={docRoleOptions(DOC_ROLES)}
           value={role}
-          onChange={(value) => value && onBind(document.id, value)}
+          onChange={(value) => {
+            if (document.id && typeof value === 'string') onBind(document.id, value)
+          }}
           autoFocus
           disabled={readOnly}
           allowDeselect={false}
@@ -242,7 +244,7 @@ function FreeDocumentRow({
           loading={bindPending && isChosen}
           onClick={(e) => {
             e.stopPropagation()
-            onBind(document.id, 'reference')
+            if (document.id) onBind(document.id, 'reference')
           }}
         >
           Привязать
@@ -383,9 +385,11 @@ export function ProjectDocumentsPanel({
                     <Select
                       data={docRoleOptions(DOC_ROLES)}
                       value={item.role}
-                      onChange={(value) =>
-                        value && handleRoleChange(item.document.id, value)
-                      }
+                      onChange={(value) => {
+                        if (item.document.id && typeof value === 'string') {
+                          handleRoleChange(item.document.id, value)
+                        }
+                      }}
                       onBlur={() => setEditingRole(null)}
                       autoFocus
                       disabled={readOnly}
@@ -398,7 +402,7 @@ export function ProjectDocumentsPanel({
                       <Badge
                         variant="light"
                         size="xs"
-                        onClick={() => setEditingRole(item.document.id)}
+                        onClick={() => setEditingRole(item.document.id ?? null)}
                         style={{ cursor: readOnly ? 'default' : 'pointer' }}
                       >
                         {docRoleLabel(item.role)}

@@ -144,7 +144,7 @@ function ModalForm({
   return (
     <form onSubmit={form.onSubmit(handleSubmit)}>
       <Stack gap="sm">
-        {createState.error && (
+        {createState.error != null && (
           <Alert color="red" role="alert">
             {errorText(createState.error, 'Не удалось создать пользователя')}
           </Alert>
@@ -413,7 +413,7 @@ function UserRow({
 
 export default function UsersPage() {
   const { user: currentUser } = useAuth()
-  const currentUserId = currentUser?.id
+  const currentUserId = currentUser?.id ?? ''
 
   const {
     data,

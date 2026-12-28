@@ -28,7 +28,7 @@ from app.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.leases import leases
 from app.core.logging import setup_logging
-from app.db.session import dispose_engine, init_db
+from app.db.session import dispose_engine, init_db, schema_drift
 from app.services.pqa_registry import get_registry, reset_registry
 from app.workers.heartbeat import heartbeat_loop
 from app.workers.reaper import reaper_loop, reaper_once
@@ -44,6 +44,18 @@ async def lifespan(app: FastAPI):  # noqa: ANN201
         logger.warning("Конфигурация: %s", message)
     settings.ensure_dirs()
     init_db()
+    # `create_all` не добавляет колонки в уже существующие таблицы: если схема
+    # отстала от моделей, в prod падаем сразу с понятной подсказкой, а в dev
+    # предупреждаем — иначе ошибка всплыла бы позже как «no such column».
+    problems = schema_drift()
+    if problems:
+        message = (
+            "Схема БД расходится с моделями: " + "; ".join(problems)
+            + ". Примените миграции: make migrate (alembic upgrade head)."
+        )
+        if settings.environment == "prod":
+            raise RuntimeError(message)
+        logger.error(message)
     logger.info("boasi_s backend started", extra=settings.public_summary())
 
     # Восстанавливаем состояние PaperQA из БД (глобальная коллекция + сессии).

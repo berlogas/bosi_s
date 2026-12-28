@@ -18,10 +18,11 @@ export function StyleGuideSelector({
   const styleGuideDocs = useSessionStyleGuideDocuments(sessionId)
   const setStyleGuide = useSetProjectStyleGuide(sessionId)
 
-  const styleGuideOptions = (styleGuideDocs.data ?? []).map((doc) => ({
-    value: doc.id,
-    label: doc.title ?? doc.docname ?? doc.dockey,
-  }))
+  const styleGuideOptions = (styleGuideDocs.data ?? []).flatMap((doc) =>
+    doc.id
+      ? [{ value: doc.id, label: doc.title ?? doc.docname ?? doc.dockey ?? doc.id }]
+      : [],
+  )
 
   const handleChange = (documentId: string | null) => {
     setStyleGuide.mutate(
@@ -47,7 +48,7 @@ export function StyleGuideSelector({
         placeholder="Не выбран"
         data={styleGuideOptions}
         value={project.style_guide_document_id ?? null}
-        onChange={(value) => handleChange(value ?? null)}
+        onChange={(value) => handleChange(typeof value === 'string' ? value : null)}
         allowDeselect
         disabled={readOnly || styleGuideOptions.length === 0}
         style={{ flex: 1, minWidth: 200 }}

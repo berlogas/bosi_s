@@ -114,7 +114,7 @@ export function SectionPlanEditor({
   sessionId: string
   projectId: string
   readOnly?: boolean
-  projectTargetJournal?: string
+  projectTargetJournal?: string | null
 }) {
   const { data: plans, isLoading } = useSectionPlans(sessionId, projectId)
   const createPlan = useCreateSectionPlan(sessionId, projectId)

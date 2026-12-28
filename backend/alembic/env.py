@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from alembic import context
 from app.config import get_settings
 from app.db.models import Base
 
 config = context.config
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+# При программном запуске с готовым соединением (тесты) не трогаем глобальную
+# конфигурацию logging: fileConfig сбросил бы caplog-хендлеры следующих тестов.
+if config.config_file_name is not None and config.attributes.get("connection") is None:
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 
@@ -34,6 +36,19 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
+    # Готовое соединение можно передать через config.attributes["connection"]
+    # (так тесты проверяют миграции на временной БД, не трогая настройки).
+    provided = config.attributes.get("connection")
+    if provided is not None:
+        context.configure(
+            connection=provided,
+            target_metadata=target_metadata,
+            render_as_batch=True,
+        )
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
     section = config.get_section(config.config_ini_section) or {}
     section["sqlalchemy.url"] = _url()
     connectable = engine_from_config(section, prefix="sqlalchemy.", poolclass=pool.NullPool)

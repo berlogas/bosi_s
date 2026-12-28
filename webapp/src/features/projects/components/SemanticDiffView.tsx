@@ -280,7 +280,7 @@ export function SemanticDiffView({ diff }: { diff: SemanticDiff }) {
           </Badge>
         </Group>
 
-        <Tabs value={activeTab} onChange={setActiveTab}>
+        <Tabs value={activeTab} onChange={(value) => setActiveTab(value ?? 'claims')}>
           <TabsList>
             <TabsTab value="claims">
               Утверждения (

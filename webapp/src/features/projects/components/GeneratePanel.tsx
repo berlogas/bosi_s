@@ -292,8 +292,8 @@ export function GeneratePanel({
                 <GenerateResultView
                   result={{
                     content_md: result.content_md,
-                    citations_ok: result.quality_report.citations_ok,
-                    warnings: result.quality_report.warnings,
+                    citations_ok: result.quality_report.citations_ok ?? false,
+                    warnings: result.quality_report.warnings ?? [],
                     references: result.citation_map.map(
                       (c: {
                         docname?: string | null

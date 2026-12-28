@@ -64,9 +64,6 @@ class Task:
     error: str | None = None
     cancel_requested: bool = False
     created_at: datetime = field(default_factory=utcnow)
-    error: str | None = None
-    cancel_requested: bool = False
-    created_at: datetime = field(default_factory=utcnow)
     # Монотонный номер: метки времени совпадают в пределах микросекунды,
     # а порядок задач в UI должен быть однозначным.
     seq: int = field(default=0, repr=False, compare=False)

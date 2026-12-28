@@ -246,7 +246,7 @@ export function ProjectEditor({
               sessionId={sessionId}
               projectId={project.id}
               readOnly={readOnly}
-              projectTargetJournal={project.target_journal}
+              projectTargetJournal={project.target_journal ?? null}
             />
           </Accordion.Panel>
         </Accordion.Item>

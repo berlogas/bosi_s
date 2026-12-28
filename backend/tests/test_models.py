@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
-from sqlalchemy import inspect, select
+from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import ConflictError, NotFoundError
@@ -210,3 +211,69 @@ def test_engine_tables_created(db_engine) -> None:
     tables = set(inspector.get_table_names())
     assert {"users", "research_sessions", "documents", "projects", "document_links",
             "messages", "audit_log", "refresh_tokens"} <= tables
+
+def test_alembic_upgrade_head_matches_models(tmp_path) -> None:
+    """Свежая БД после `alembic upgrade head` совпадает с моделями по колонкам."""
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import create_engine
+
+    from alembic import command
+    from app.db.session import schema_drift
+
+    backend_dir = Path(__file__).resolve().parents[1]
+    engine = create_engine(f"sqlite:///{(tmp_path / 'migrated.sqlite3').as_posix()}", future=True)
+    cfg = Config(str(backend_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+    with engine.begin() as connection:
+        cfg.attributes["connection"] = connection
+        command.upgrade(cfg, "head")
+
+    assert schema_drift(engine) == []
+
+    with engine.connect() as connection:
+        revision = connection.execute(
+            text("SELECT version_num FROM alembic_version LIMIT 1")
+        ).scalar()
+    assert revision == ScriptDirectory.from_config(cfg).get_current_head()
+    engine.dispose()
+
+
+def test_schema_drift_reports_missing_tables(tmp_path) -> None:
+    from sqlalchemy import create_engine
+
+    from app.db.models import Base, User
+    from app.db.session import schema_drift
+
+    engine = create_engine(f"sqlite:///{(tmp_path / 'partial.sqlite3').as_posix()}", future=True)
+    Base.metadata.create_all(engine, tables=[User.__table__])
+    problems = schema_drift(engine)
+    assert any("нет таблицы projects" in item for item in problems)
+    assert not any("нет таблицы users" in item for item in problems)
+    engine.dispose()
+
+
+def test_get_db_rolls_back_on_exception(db, db_engine, monkeypatch) -> None:
+    from sqlalchemy.orm import sessionmaker
+
+    import app.db.session as session_module
+    from app.db.models import ResearchSession, SessionStatus
+
+    user = _user(db)
+    factory = sessionmaker(bind=db_engine, expire_on_commit=False, future=True)
+    monkeypatch.setattr(session_module, "_session_factory", factory)
+
+    generator = session_module.get_db()
+    session = next(generator)
+    now = utcnow()
+    research = ResearchSession(
+        id=new_id(), user_id=user.id, title="Откат", status=SessionStatus.active,
+        expires_at=now + timedelta(days=1),
+    )
+    session.add(research)
+    session.flush()
+    with pytest.raises(RuntimeError):
+        generator.throw(RuntimeError("boom"))
+
+    with factory() as fresh:
+        assert fresh.get(ResearchSession, research.id) is None

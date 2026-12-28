@@ -17,8 +17,8 @@
     "jsx": "react-jsx",
 
     /* Strictness — TS strict из плана миграции */
-    "strict": false,
-    "noImplicitOverride": false,
+    "strict": true,
+    "noImplicitOverride": true,
     "noUncheckedIndexedAccess": false,
     "noUnusedLocals": false,
     "noUnusedParameters": false,

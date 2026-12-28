@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, inspect
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
@@ -58,8 +58,37 @@ def get_session_factory(engine: Engine | None = None) -> sessionmaker[Session]:
 
 
 def init_db(engine: Engine | None = None) -> None:
-    """Создать таблицы (в проде схема накатывается Alembic-миграциями)."""
+    """Создать отсутствующие таблицы.
+
+    Это удобно для dev-базы с нуля и тестов, но не заменяет миграции: новые
+    колонки в существующих таблицах `create_all` не добавляет. Актуальность
+    схемы проверяет :func:`schema_drift` (см. startup в `app.main`), а
+    миграции накатываются `make migrate` / `alembic upgrade head`.
+    """
     Base.metadata.create_all(bind=engine or get_engine())
+
+
+def schema_drift(engine: Engine | None = None) -> list[str]:
+    """Расхождения фактической схемы БД с моделями (таблицы и колонки).
+
+    Проверяет только наличие таблиц/колонок — типы и индексы намеренно не
+    сравниваются, иначе проверка ломалась бы на диалектных мелочах. Пустой
+    список означает, что схема содержит всё, что ожидает код.
+    """
+    target = engine or get_engine()
+    inspector = inspect(target)
+    existing_tables = set(inspector.get_table_names())
+    problems: list[str] = []
+    for table_name, table in Base.metadata.tables.items():
+        if table_name not in existing_tables:
+            problems.append(f"нет таблицы {table_name}")
+            continue
+        db_columns = {column["name"] for column in inspector.get_columns(table_name)}
+        expected = {column.name for column in table.columns}
+        missing = sorted(expected - db_columns)
+        if missing:
+            problems.append(f"{table_name}: нет колонок {', '.join(missing)}")
+    return problems
 
 
 @contextmanager
@@ -77,10 +106,17 @@ def session_scope() -> Iterator[Session]:
 
 
 def get_db() -> Iterator[Session]:
-    """FastAPI-зависимость: синхронная сессия (выполняется в threadpool)."""
+    """FastAPI-зависимость: синхронная сессия (выполняется в threadpool).
+
+    При исключении в обработчике незакоммиченные изменения откатываются
+    явно, чтобы сессия не возвращалась в пул с «грязной» транзакцией.
+    """
     session = get_session_factory()()
     try:
         yield session
+    except Exception:
+        session.rollback()
+        raise
     finally:
         session.close()
 

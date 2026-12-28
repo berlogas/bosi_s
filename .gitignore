@@ -36,6 +36,10 @@ logs/
 # им не место (исходники набора — в demo/barents-article/)
 demo/*/out/
 
+# резервные копии файлов и логи
+*.bak
+*.log
+
 # Node
 node_modules/
 webapp/node_modules/

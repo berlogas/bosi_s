@@ -111,7 +111,7 @@ export function useAddDocumentByPath(sessionId: string) {
       forceReindex = false,
     }: {
       path: string
-      category: string
+      category?: string
       tags: string[]
       /** Переиндексировать, даже если документ уже в индексе. */
       forceReindex?: boolean
@@ -131,7 +131,7 @@ export function useUploadDocuments(sessionId: string) {
       onProgress,
     }: {
       files: File[]
-      category: string
+      category?: string
       tags: string
       /** % отправленных байтов — из DocumentsTab (XHR onprogress). */
       onProgress?: (percent: number) => void
@@ -158,7 +158,7 @@ export function useUploadDocumentsAsync(sessionId: string) {
       replace = false,
     }: {
       files: File[]
-      category: string
+      category?: string
       tags: string
       /** % отправленных байтов — из DocumentsTab (XHR onprogress). */
       onProgress?: (percent: number) => void

@@ -285,6 +285,7 @@ export function SectionPlanEditor({
     if (from === -1 || to === -1) return
     const next = [...list]
     const [moved] = next.splice(from, 1)
+    if (!moved) return
     next.splice(to, 0, moved)
     next.forEach((plan, index) => {
       if (plan.order !== index + 1) {

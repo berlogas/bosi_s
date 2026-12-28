@@ -1,5 +1,4 @@
 import { Accordion, List, Text } from '@mantine/core'
-import React from 'react'
 
 interface HowToPanelProps {
   hasProjects: boolean

@@ -8,7 +8,7 @@ import {
   IconHistory,
   IconSparkles,
 } from '@tabler/icons-react'
-import React, { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useSectionPlans, useGenerateSectionV2, useSaveSectionContent } from '../hooks'
 import { SectionHistoryView } from './SectionHistoryView'
 import { EmptySectionsState } from './EmptyState'
@@ -257,6 +257,7 @@ export function SectionsList(props: SectionsListProps) {
           const next = { ...current }
           for (let _i = 0; _i < sectionPlans.length; _i++) {
             const p = sectionPlans[_i]
+            if (!p) continue
             // Введённый вопрос не затираем обновлением списка планов.
             if (!next[p.id]) {
               next[p.id] = 'Напиши раздел "' + p.name + '"'

@@ -1,5 +1,4 @@
 import { Group, Select, Text } from '@mantine/core'
-import React from 'react'
 import { useSessionStyleGuideDocuments } from '../../documents/queries'
 import { useSetProjectStyleGuide } from '../queries'
 import { notifications } from '@mantine/notifications'

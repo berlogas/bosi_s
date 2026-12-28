@@ -4,7 +4,7 @@ import { markdown } from '@codemirror/lang-markdown'
 
 import { indentWithTab } from '@codemirror/commands'
 import { EditorView, keymap } from '@codemirror/view'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Toolbar } from './Toolbar'
 

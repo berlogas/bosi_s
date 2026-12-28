@@ -63,10 +63,9 @@ export function SectionHistoryView({
   // видит только дерево и не понимает, какой текст у раздела сейчас.
   useEffect(() => {
     if (versions.length === 0) return
+    const lastId = versions[versions.length - 1]?.id ?? null
     setSelectedVersionId((current) =>
-      current && versions.some((v) => v.id === current)
-        ? current
-        : versions[versions.length - 1].id,
+      current && versions.some((v) => v.id === current) ? current : lastId,
     )
   }, [versions])
 

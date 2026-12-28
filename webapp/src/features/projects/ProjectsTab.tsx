@@ -13,7 +13,7 @@ import {
   Alert,
   UnstyledButton,
 } from '@mantine/core'
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useHotkeys } from '@mantine/hooks'
 import type { DragEndEvent } from '@dnd-kit/core'
 import { IconSearch, IconX, IconPlus } from '@tabler/icons-react'
@@ -126,7 +126,7 @@ export function ProjectsTab({ sessionId, readOnly }: ProjectsTabProps) {
             new Date(b.updated_at ?? 0).getTime() -
             new Date(a.updated_at ?? 0).getTime(),
         )
-        setSelectedId(byUpdated[0].id ?? null)
+        setSelectedId(byUpdated[0]?.id ?? null)
       }
     }
     if (selectedId !== null && (!data || !data.some((p) => p.id === selectedId))) {
@@ -191,6 +191,7 @@ export function ProjectsTab({ sessionId, readOnly }: ProjectsTabProps) {
       // Переставляем в списке и сохраняем новый порядок на сервере.
       const projectsToUpdate = filteredList.slice()
       const [moved] = projectsToUpdate.splice(oldIndex, 1)
+      if (!moved) return
       projectsToUpdate.splice(newIndex, 0, moved)
       projectsToUpdate.forEach((p, idx) => {
         if (p.order !== idx) {

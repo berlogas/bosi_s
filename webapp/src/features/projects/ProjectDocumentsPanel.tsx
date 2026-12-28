@@ -480,46 +480,50 @@ export function ProjectDocumentsPanel({
               <div
                 style={{ height: freeVirtualizer.getTotalSize(), position: 'relative' }}
               >
-                {freeVirtualizer.getVirtualItems().map((virtualRow) => (
-                  <motion.div
-                    key={filteredFree[virtualRow.index].id}
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: virtualRow.size,
-                      transform: `translateY(${virtualRow.start}px)`,
-                    }}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                  >
-                    <FreeDocumentRow
-                      document={filteredFree[virtualRow.index]}
-                      onClick={openPreview}
-                      onBind={(docId, r) => {
-                        setChosen(docId)
-                        setRole(r)
-                        bind.mutate(
-                          { documentId: docId, role: r },
-                          {
-                            onSuccess: () => setChosen(null),
-                            onError: (cause) =>
-                              setDocError(
-                                cause instanceof Error
-                                  ? cause.message
-                                  : 'Не удалось привязать',
-                              ),
-                          },
-                        )
+                {freeVirtualizer.getVirtualItems().map((virtualRow) => {
+                  const doc = filteredFree[virtualRow.index]
+                  if (!doc) return null
+                  return (
+                    <motion.div
+                      key={doc.id}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: virtualRow.size,
+                        transform: `translateY(${virtualRow.start}px)`,
                       }}
-                      readOnly={readOnly}
-                      bindPending={bind.isPending}
-                      chosen={chosen}
-                      role={role}
-                    />
-                  </motion.div>
-                ))}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                    >
+                      <FreeDocumentRow
+                        document={doc}
+                        onClick={openPreview}
+                        onBind={(docId, r) => {
+                          setChosen(docId)
+                          setRole(r)
+                          bind.mutate(
+                            { documentId: docId, role: r },
+                            {
+                              onSuccess: () => setChosen(null),
+                              onError: (cause) =>
+                                setDocError(
+                                  cause instanceof Error
+                                    ? cause.message
+                                    : 'Не удалось привязать',
+                                ),
+                            },
+                          )
+                        }}
+                        readOnly={readOnly}
+                        bindPending={bind.isPending}
+                        chosen={chosen}
+                        role={role}
+                      />
+                    </motion.div>
+                  )
+                })}
               </div>
             ) : (
               <Stack gap={0}>

@@ -641,8 +641,9 @@ export function DocumentsTab({ sessionId, readOnly }: DocumentsTabProps) {
     const map: Record<string, string[]> = {}
     for (const ext of ALLOWED_EXTENSIONS) {
       const mime = ACCEPT_MAP[ext]
-      if (!map[mime]) map[mime] = []
-      map[mime].push(ext)
+      if (!mime) continue
+      const bucket = map[mime] ?? (map[mime] = [])
+      bucket.push(ext)
     }
     return map
   }
@@ -1005,7 +1006,7 @@ export function DocumentsTab({ sessionId, readOnly }: DocumentsTabProps) {
           {/* Аккордеон — для небольших списков, группировка по категориям */}
           <Accordion
             key={grouped.map(([key]) => key).join('|')}
-            defaultValue={grouped.length > 0 ? grouped[0][0] : ''}
+            defaultValue={grouped[0]?.[0] ?? ''}
             multiple={false}
           >
             {grouped.map(([group, items]) => {

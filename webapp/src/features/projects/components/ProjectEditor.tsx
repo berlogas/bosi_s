@@ -14,7 +14,6 @@ import {
   IconFiles,
   IconHistory,
 } from '@tabler/icons-react'
-import React from 'react'
 import { useProjectProgress, useJournalStyles, usePatchProject } from '../queries'
 import { useSectionPlans } from '../hooks'
 import { StyleGuideSelector } from './StyleGuideSelector'

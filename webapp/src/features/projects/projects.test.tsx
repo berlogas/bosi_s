@@ -294,11 +294,11 @@ describe('вкладка Проекты', () => {
       'PUT /api/sessions/s-1/projects/p-1/section-plans/plan-1/content'
     ] = (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)) as { content_md: string }
-      plans[0].current_version = {
+      plans[0]!.current_version = {
         ...VERSION,
         content_md: body.content_md,
       } as typeof VERSION
-      return json(plans[0].current_version)
+      return json(plans[0]!.current_version)
     }
     const { calls } = mockApi(routes)
 
@@ -357,7 +357,7 @@ describe('вкладка Проекты', () => {
     renderApp()
     await waitForProject()
 
-    await userEvent.click(screen.getAllByRole('button', { name: 'История версий' })[0])
+    await userEvent.click(screen.getAllByRole('button', { name: 'История версий' })[0]!)
 
     expect(await screen.findByText(/Версия от/)).toBeInTheDocument()
     // Текст версии показывается и в открытой панели, и в общем списке истории.
@@ -388,7 +388,7 @@ describe('вкладка Проекты', () => {
           name: 'Написание текста (drafting)',
           hidden: true,
         })
-      )[0],
+      )[0]!,
     )
 
     await waitFor(() => {
@@ -488,7 +488,7 @@ describe('вкладка Проекты', () => {
     await waitFor(() =>
       expect(screen.getAllByText(/Новый проект/).length).toBeGreaterThan(0),
     )
-    await userEvent.click(screen.getAllByText(/Статья о приливах/)[0])
+    await userEvent.click(screen.getAllByText(/Статья о приливах/)[0]!)
     await waitFor(() =>
       expect(screen.getAllByText(/Статья о приливах/).length).toBeGreaterThan(1),
     )
@@ -662,7 +662,7 @@ describe('вкладка Проекты', () => {
     renderApp()
     await waitForProject()
 
-    await userEvent.click(screen.getAllByRole('button', { name: 'История версий' })[0])
+    await userEvent.click(screen.getAllByRole('button', { name: 'История версий' })[0]!)
     expect(await screen.findByText(/Версия от/)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Одобрить' }))

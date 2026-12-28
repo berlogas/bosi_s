@@ -1,5 +1,5 @@
 import { Stack, Text, Badge, Table, Button, Group, Paper } from '@mantine/core'
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { useProjectSectionVersions, useSectionPlans } from '../hooks'
 import { MarkdownText } from '../../../components/MarkdownText'
 

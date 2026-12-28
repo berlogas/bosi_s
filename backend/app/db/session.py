@@ -105,6 +105,39 @@ def session_scope() -> Iterator[Session]:
         session.close()
 
 
+@contextmanager
+def atomic(db: Session) -> Iterator[Session]:
+    """Выполнить несколько операций как одну транзакцию.
+
+    Сервисы и репозитории по историческим причинам вызывают ``db.commit()``
+    сами. Внутри этого контекста такие вызовы становятся ``flush()``, а
+    фиксация происходит один раз на выходе; при любом исключении откатывается
+    вся группа изменений (включая аудит и обновление сессии).
+    """
+    depth = int(db.info.get("_atomic_depth", 0))
+    if depth:
+        # Вложенный atomic не фиксирует транзакцию — это делает внешний.
+        db.info["_atomic_depth"] = depth + 1
+        try:
+            yield db
+        finally:
+            db.info["_atomic_depth"] = depth
+        return
+
+    original_commit = db.commit
+    db.commit = db.flush  # type: ignore[method-assign]
+    db.info["_atomic_depth"] = 1
+    try:
+        yield db
+        original_commit()
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        db.info.pop("_atomic_depth", None)
+        del db.commit
+
+
 def get_db() -> Iterator[Session]:
     """FastAPI-зависимость: синхронная сессия (выполняется в threadpool).
 

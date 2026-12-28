@@ -55,7 +55,7 @@ from app.db.models import (
 from app.db.repositories import documents as docs_repo
 from app.db.repositories.sessions import ensure_writable
 from app.db.repositories.users import audit, get_owned_session, touch_session
-from app.db.session import get_db
+from app.db.session import atomic, get_db
 from app.schemas.api import (
     DocumentBatchResultOut,
     DocumentLinkIn,
@@ -179,19 +179,20 @@ async def upload_documents(
 
     registered = 0
     stored: list[DocumentOut] = []
-    for ref in result.added:
-        document = _register(db, session_id=session.id, owner_user_id=session.user_id,
-                           added_by=user.id, ref=ref, category=category,
-                           tags=tag_list, source="upload")
-        stored.append(document_from_row(document))
-        registered += 1
+    with atomic(db):
+        for ref in result.added:
+            document = _register(db, session_id=session.id, owner_user_id=session.user_id,
+                               added_by=user.id, ref=ref, category=category,
+                               tags=tag_list, source="upload")
+            stored.append(document_from_row(document))
+            registered += 1
 
-    touch_session(db, session, action_type="documents.upload",
-                  action_label=f"Загружено документов: {registered}",
-                  snapshot={"tab": "documents"})
-    audit(db, action="session.documents.upload", actor=user, target_type="session",
-          target_id=session.id, **(_meta(request) if request else {}),
-          files=len(files), added=registered, failed=len(result.failed))
+        touch_session(db, session, action_type="documents.upload",
+                      action_label=f"Загружено документов: {registered}",
+                      snapshot={"tab": "documents"})
+        audit(db, action="session.documents.upload", actor=user, target_type="session",
+              target_id=session.id, **(_meta(request) if request else {}),
+              files=len(files), added=registered, failed=len(result.failed))
     # ответ строим по реестру — в нём есть теги и категория, которых нет в DocumentRef
     return DocumentBatchResultOut(
         added=stored,
@@ -292,13 +293,14 @@ async def upload_documents_async(
     task = tasks.submit(body, kind="indexing",
                         title=f"Индексация {len(staged)} файлов",
                         user_id=user.id, session_id=session.id)
-    touch_session(db, session, action_type="documents.upload",
-                  action_label=f"Индексация {len(staged)} файлов (в фоне)",
-                  snapshot={"tab": "documents"})
-    audit(db, action="session.documents.upload_async", actor=user,
-          target_type="session", target_id=session.id,
-          **(_meta(request) if request else {}),
-          files=len(files), staged=len(staged), task=task.id)
+    with atomic(db):
+        touch_session(db, session, action_type="documents.upload",
+                      action_label=f"Индексация {len(staged)} файлов (в фоне)",
+                      snapshot={"tab": "documents"})
+        audit(db, action="session.documents.upload_async", actor=user,
+              target_type="session", target_id=session.id,
+              **(_meta(request) if request else {}),
+              files=len(files), staged=len(staged), task=task.id)
     return {"task_id": task.id, "total": len(staged),
             "failed": [{"name": name, "error": error}
                        for name, error in stage_failed]}
@@ -341,12 +343,13 @@ async def add_document_path(
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Документ уже есть в индексе (дедуп по содержимому). "
                             "Для переиндексации укажите force_reindex.")
-    document = _register(db, session_id=session.id, owner_user_id=session.user_id,
-                       added_by=user.id, ref=ref, category=category,
-                       tags=tags, source="path")
-    touch_session(db, session, action_type="documents.add",
-                  action_label=f"Добавлен документ: {ref.title or ref.docname}",
-                  snapshot={"tab": "documents"})
+    with atomic(db):
+        document = _register(db, session_id=session.id, owner_user_id=session.user_id,
+                           added_by=user.id, ref=ref, category=category,
+                           tags=tags, source="path")
+        touch_session(db, session, action_type="documents.add",
+                      action_label=f"Добавлен документ: {ref.title or ref.docname}",
+                      snapshot={"tab": "documents"})
     return document_from_row(document)
 
 
@@ -361,13 +364,14 @@ def update_document(session_id: str, document_id: str, payload: DocumentPatch,
     if document.session_id != session.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Документ не найден в сессии")
 
-    updated = docs_repo.update_document(
-        db, document_id, title=payload.title,
-        category=_parse_category(payload.category) if payload.category else None,
-        tags=payload.tags,
-    )
-    touch_session(db, session, action_type="documents.update",
-                  action_label=f"Обновлён документ: {updated.title}")
+    with atomic(db):
+        updated = docs_repo.update_document(
+            db, document_id, title=payload.title,
+            category=_parse_category(payload.category) if payload.category else None,
+            tags=payload.tags,
+        )
+        touch_session(db, session, action_type="documents.update",
+                      action_label=f"Обновлён документ: {updated.title}")
     return document_from_row(updated)
 
 
@@ -385,12 +389,14 @@ async def delete_document(session_id: str, document_id: str,
     dockey = document.dockey
     if dockey:
         await _service(session.id).delete_document(dockey=dockey)
-    docs_repo.delete_document_row(db, document_id)
+    path = document.path or ""
+    with atomic(db):
+        docs_repo.delete_document_row(db, document_id)
+        touch_session(db, session, action_type="documents.delete",
+                      action_label=f"Удалён документ: {document.title}",
+                      snapshot={"tab": "documents"})
     # Файл документа убираем из диска — только если он внутри каталога сессии (D12).
-    remove_files(owned_paths(session.id, [document.path or ""]))
-    touch_session(db, session, action_type="documents.delete",
-                  action_label=f"Удалён документ: {document.title}",
-                  snapshot={"tab": "documents"})
+    remove_files(owned_paths(session.id, [path]))
 
 
 @router.post("/{session_id}/documents/restore", response_model=dict)
@@ -418,18 +424,19 @@ def create_link(session_id: str, document_id: str, payload: DocumentLinkIn,
     if document.session_id != session.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Документ не найден в сессии")
 
-    link = docs_repo.link_document(
-        db,
-        document_id=document_id,
-        session_id=session.id,
-        project_id=payload.project_id,
-        target_document_id=payload.target_document_id,
-        role=_parse_role(payload.role),
-        relation=_parse_relation(payload.relation),
-        note=payload.note,
-    )
-    touch_session(db, session, action_type="documents.link",
-                  action_label=f"Связь: {payload.relation}")
+    with atomic(db):
+        link = docs_repo.link_document(
+            db,
+            document_id=document_id,
+            session_id=session.id,
+            project_id=payload.project_id,
+            target_document_id=payload.target_document_id,
+            role=_parse_role(payload.role),
+            relation=_parse_relation(payload.relation),
+            note=payload.note,
+        )
+        touch_session(db, session, action_type="documents.link",
+                      action_label=f"Связь: {payload.relation}")
     return link_out(link)
 
 

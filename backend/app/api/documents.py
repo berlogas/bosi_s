@@ -29,7 +29,7 @@ from app.db.models import (
 )
 from app.db.repositories import documents as docs_repo
 from app.db.repositories.users import audit
-from app.db.session import get_db
+from app.db.session import atomic, get_db
 from app.schemas.api import (
     DocumentBatchResultOut,
     DocumentOut,
@@ -192,16 +192,17 @@ async def upload(files: list[UploadFile] = File(...), tags: str = Form(""),
     tag_list = [t.strip() for t in tags.split(",") if t.strip()]
     service = _service()
     staged, stage_failed = await service.stage_uploads(files)
-    if replace:
-        await drop_replaced_documents(
-            db, service, session_id=None, names=[name for _, name in staged])
-    result = await service.index_staged(staged, force_reindex=force_reindex)
-    result.failed = stage_failed + result.failed
-    stored = [document_from_row(_register(db, admin.id, ref, tag_list, "upload"))
-              for ref in result.added]
-    audit(db, action="admin.documents.upload", actor=admin, target_type="collection",
-          target_id="global", **(_meta(request) if request else {}),
-          files=len(files), added=len(result.added), failed=len(result.failed))
+    with atomic(db):
+        if replace:
+            await drop_replaced_documents(
+                db, service, session_id=None, names=[name for _, name in staged])
+        result = await service.index_staged(staged, force_reindex=force_reindex)
+        result.failed = stage_failed + result.failed
+        stored = [document_from_row(_register(db, admin.id, ref, tag_list, "upload"))
+                  for ref in result.added]
+        audit(db, action="admin.documents.upload", actor=admin, target_type="collection",
+              target_id="global", **(_meta(request) if request else {}),
+              files=len(files), added=len(result.added), failed=len(result.failed))
     return DocumentBatchResultOut(
         added=stored,
         duplicates=[document_from_ref(ref) for ref in result.duplicates],
@@ -236,11 +237,12 @@ async def bulk_add(payload: dict[str, Any], request: Request,
 
     tag_list = [str(t).strip() for t in (payload.get("tags") or []) if str(t).strip()]
     result = await _service().add_files([str(p) for p in paths])
-    stored = [document_from_row(_register(db, admin.id, ref, tag_list, "bulk"))
-              for ref in result.added]
-    audit(db, action="admin.documents.bulk", actor=admin, target_type="collection",
-          target_id="global", **_meta(request),
-          requested=len(paths), added=len(result.added))
+    with atomic(db):
+        stored = [document_from_row(_register(db, admin.id, ref, tag_list, "bulk"))
+                  for ref in result.added]
+        audit(db, action="admin.documents.bulk", actor=admin, target_type="collection",
+              target_id="global", **_meta(request),
+              requested=len(paths), added=len(result.added))
     return DocumentBatchResultOut(
         added=stored,
         duplicates=[document_from_ref(ref) for ref in result.duplicates],
@@ -265,12 +267,13 @@ async def bulk_upload(
     """
     tag_list = [str(t).strip() for t in (tags or "").split(",") if str(t).strip()]
     result = await _service().add_uploads(files)
-    stored = [document_from_row(_register(db, admin.id, ref, tag_list, "bulk"))
-              for ref in result.added]
-    audit(db, action="admin.documents.bulk_upload", actor=admin,
-          target_type="collection", target_id="global",
-          **(_meta(request) if request else {}),
-          files=len(files), added=len(result.added), failed=len(result.failed))
+    with atomic(db):
+        stored = [document_from_row(_register(db, admin.id, ref, tag_list, "bulk"))
+                  for ref in result.added]
+        audit(db, action="admin.documents.bulk_upload", actor=admin,
+              target_type="collection", target_id="global",
+              **(_meta(request) if request else {}),
+              files=len(files), added=len(result.added), failed=len(result.failed))
     return DocumentBatchResultOut(
         added=stored,
         duplicates=[document_from_ref(ref) for ref in result.duplicates],
@@ -362,9 +365,10 @@ async def add_path(payload: dict[str, Any], request: Request,
         raise HTTPException(status.HTTP_409_CONFLICT,
                             "Документ уже в базе (дедуп по содержимому). "
                             "Для переиндексации укажите force_reindex.")
-    document = _register(db, admin.id, ref, [], "path")
-    audit(db, action="admin.documents.add", actor=admin, target_type="document",
-          target_id=document.id, **_meta(request), filename=document.filename)
+    with atomic(db):
+        document = _register(db, admin.id, ref, [], "path")
+        audit(db, action="admin.documents.add", actor=admin, target_type="document",
+              target_id=document.id, **_meta(request), filename=document.filename)
     return document_from_row(document)
 
 
@@ -372,11 +376,12 @@ async def add_path(payload: dict[str, Any], request: Request,
 def update_document(document_id: str, payload: DocumentPatch, request: Request,
                     admin: User = Depends(require_admin),
                     db: Session = Depends(get_db)) -> DocumentOut:
-    document = docs_repo.update_document(
-        db, document_id, title=payload.title, tags=payload.tags,
-        category=DocumentCategory(payload.category) if payload.category else None)
-    audit(db, action="admin.documents.update", actor=admin, target_type="document",
-          target_id=document_id, **_meta(request))
+    with atomic(db):
+        document = docs_repo.update_document(
+            db, document_id, title=payload.title, tags=payload.tags,
+            category=DocumentCategory(payload.category) if payload.category else None)
+        audit(db, action="admin.documents.update", actor=admin, target_type="document",
+              target_id=document_id, **_meta(request))
     return document_from_row(document)
 
 
@@ -390,30 +395,36 @@ async def delete_document(document_id: str, request: Request,
                             "Это документ сессии, а не глобальной базы")
     if document.dockey:
         await _service().delete_document(dockey=document.dockey)
-    docs_repo.delete_document_row(db, document_id)
+    with atomic(db):
+        docs_repo.delete_document_row(db, document_id)
+        audit(db, action="admin.documents.delete", actor=admin, target_type="document",
+              target_id=document_id, **_meta(request), filename=document.filename)
     # Файл глобальной базы убираем с диска, если документ удаляли (D12).
     if document.path:
         target = Path(document.path)
         if is_within(target, global_import_roots()):
             await anyio.to_thread.run_sync(lambda: target.unlink(missing_ok=True))
-    audit(db, action="admin.documents.delete", actor=admin, target_type="document",
-          target_id=document_id, **_meta(request), filename=document.filename)
 
 
 @router.delete("", response_model=DocumentBatchResultOut)
 async def clear_all(request: Request, admin: User = Depends(require_admin),
                     db: Session = Depends(get_db)) -> DocumentBatchResultOut:
     """Полная очистка глобальной базы (индекс + реестр + файлы)."""
-    removed = 0
-    for document in docs_repo.list_documents(db, session_id=None):
-        docs_repo.delete_document_row(db, document.id)
-        # При очистке базы файлы больше не нужны (D12).
+    documents = docs_repo.list_documents(db, session_id=None)
+    targets: list[Path] = []
+    for document in documents:
         if document.path:
             target = Path(document.path)
             if is_within(target, global_import_roots()):
-                await anyio.to_thread.run_sync(
-                    lambda target=target: target.unlink(missing_ok=True))
-        removed += 1
+                targets.append(target)
+    with atomic(db):
+        for document in documents:
+            docs_repo.delete_document_row(db, document.id)
+    removed = len(documents)
+    # При очистке базы файлы больше не нужны (D12).
+    for target in targets:
+        await anyio.to_thread.run_sync(
+            lambda target=target: target.unlink(missing_ok=True))
     await _service().clear_documents()
     audit(db, action="admin.documents.clear", actor=admin, target_type="collection",
           target_id="global", **_meta(request), removed=removed)

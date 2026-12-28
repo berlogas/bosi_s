@@ -40,7 +40,7 @@ from app.db.models import (
 )
 from app.db.repositories import documents as docs_repo
 from app.db.repositories.users import audit, get_owned_session, touch_session
-from app.db.session import get_db
+from app.db.session import atomic, get_db
 from app.schemas.api import (
     ExportFormat,
     GenerateRequest,
@@ -125,19 +125,20 @@ def create_project(session_id: str, payload: ProjectCreate, request: Request,
         status=payload.status,
         order=max_order + 1,
     )
-    db.add(project)
-    db.commit()
-    db.refresh(project)
+    with atomic(db):
+        db.add(project)
+        db.commit()
+        db.refresh(project)
 
-    # Стартовый план разделов — источник истины о структуре статьи.
-    ProjectService().set_section_plans(db, project, payload.sections)
-    db.refresh(project)
+        # Стартовый план разделов — источник истины о структуре статьи.
+        ProjectService().set_section_plans(db, project, payload.sections)
+        db.refresh(project)
 
-    touch_session(db, session, action_type="project.create",
-                  action_label=f"Проект: {project.title}",
-                  snapshot={"tab": "projects", "active_project": project.id})
-    audit(db, action="project.create", actor=user, target_type="project",
-          target_id=project.id, **_meta(request), title=project.title)
+        touch_session(db, session, action_type="project.create",
+                      action_label=f"Проект: {project.title}",
+                      snapshot={"tab": "projects", "active_project": project.id})
+        audit(db, action="project.create", actor=user, target_type="project",
+              target_id=project.id, **_meta(request), title=project.title)
     return _out(project)
 
 
@@ -154,33 +155,34 @@ def patch_project(session_id: str, project_id: str, payload: ProjectPatch,
                   db: Session = Depends(get_db)) -> ProjectOut:
     project = _owned(db, project_id, session_id, user)
     changed: list[str] = []
-    if payload.title is not None:
-        project.title = payload.title.strip()[:512]
-        changed.append("title")
-    if payload.target_journal is not None:
-        project.target_journal = payload.target_journal[:255]
-        changed.append("target_journal")
-    if payload.status is not None:
-        project.status = payload.status
-        changed.append("status")
-    if payload.sections is not None:
-        ProjectService().set_section_plans(db, project, payload.sections)
+    with atomic(db):
+        if payload.title is not None:
+            project.title = payload.title.strip()[:512]
+            changed.append("title")
+        if payload.target_journal is not None:
+            project.target_journal = payload.target_journal[:255]
+            changed.append("target_journal")
+        if payload.status is not None:
+            project.status = payload.status
+            changed.append("status")
+        if payload.sections is not None:
+            ProjectService().set_section_plans(db, project, payload.sections)
+            db.refresh(project)
+            changed.append("sections")
+        if payload.style_guide_document_id is not None:
+            project.style_guide_document_id = payload.style_guide_document_id
+            changed.append("style_guide_document_id")
+        if payload.language is not None:
+            project.language = payload.language
+            changed.append("language")
+        if payload.order is not None:
+            project.order = payload.order
+            changed.append("order")
+        db.commit()
         db.refresh(project)
-        changed.append("sections")
-    if payload.style_guide_document_id is not None:
-        project.style_guide_document_id = payload.style_guide_document_id
-        changed.append("style_guide_document_id")
-    if payload.language is not None:
-        project.language = payload.language
-        changed.append("language")
-    if payload.order is not None:
-        project.order = payload.order
-        changed.append("order")
-    db.commit()
-    db.refresh(project)
-    if changed:
-        audit(db, action="project.update", actor=user, target_type="project",
-              target_id=project.id, **_meta(request), fields=changed)
+        if changed:
+            audit(db, action="project.update", actor=user, target_type="project",
+                  target_id=project.id, **_meta(request), fields=changed)
     return _out(project)
 
 
@@ -191,10 +193,11 @@ def delete_project(session_id: str, project_id: str, request: Request,
                    db: Session = Depends(get_db)) -> None:
     project = _owned(db, project_id, session_id, user)
     title = project.title
-    db.delete(project)
-    db.commit()
-    audit(db, action="project.delete", actor=user, target_type="project",
-          target_id=project_id, **_meta(request), title=title)
+    with atomic(db):
+        db.delete(project)
+        db.commit()
+        audit(db, action="project.delete", actor=user, target_type="project",
+              target_id=project_id, **_meta(request), title=title)
 
 
 # --------------------------------------------------------------------------- разделы
@@ -230,23 +233,24 @@ def update_section(session_id: str, project_id: str, name: str,
         raise NotFoundError(
             f"Раздел «{section_title(name)}» не найден в плане проекта")
 
-    if payload.notes is not None:
-        plan.notes = payload.notes
-    if payload.word_target is not None:
-        plan.word_target = payload.word_target
-        plan.word_min = max(100, payload.word_target // 2)
-        plan.word_max = payload.word_target * 4
-    if payload.required is not None:
-        plan.required = payload.required
-    if payload.content_md is not None:
-        ProjectService().apply_manual_section_text(
-            db, project, plan.name, payload.content_md
-        )
-    db.commit()
-    db.refresh(project)
-    audit(db, action="project.section_update", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          section=name)
+    with atomic(db):
+        if payload.notes is not None:
+            plan.notes = payload.notes
+        if payload.word_target is not None:
+            plan.word_target = payload.word_target
+            plan.word_min = max(100, payload.word_target // 2)
+            plan.word_max = payload.word_target * 4
+        if payload.required is not None:
+            plan.required = payload.required
+        if payload.content_md is not None:
+            ProjectService().apply_manual_section_text(
+                db, project, plan.name, payload.content_md
+            )
+        db.commit()
+        db.refresh(project)
+        audit(db, action="project.section_update", actor=user,
+              target_type="project", target_id=project.id, **_meta(request),
+              section=name)
     section = next(s for s in project_sections(project)
                    if s["name"].lower() == name.lower())
     return ProjectSectionOut(
@@ -276,16 +280,17 @@ def set_project_style_guide(
             raise ConflictError(
                 "Документ не принадлежит этой сессии")
 
-    project.style_guide_document_id = payload.document_id
-    db.commit()
-    db.refresh(project)
+    with atomic(db):
+        project.style_guide_document_id = payload.document_id
+        db.commit()
+        db.refresh(project)
 
-    touch_session(db, session, action_type="project.style_guide",
-                  action_label=f"Стиль журнала: {payload.document_id or 'сброшен'}")
-    audit(db, action="project.style_guide_set", actor=user,
-          target_type="project", target_id=project.id,
-          **_meta(request),
-          style_guide_document_id=payload.document_id)
+        touch_session(db, session, action_type="project.style_guide",
+                      action_label=f"Стиль журнала: {payload.document_id or 'сброшен'}")
+        audit(db, action="project.style_guide_set", actor=user,
+              target_type="project", target_id=project.id,
+              **_meta(request),
+              style_guide_document_id=payload.document_id)
 
     return {
         "project_id": project.id,
@@ -353,14 +358,15 @@ def save_section_content(
         raise NotFoundError("План раздела не найден")
 
     content_md = str(payload.get("content_md") or "")
-    version = ProjectService().apply_manual_section_text(
-        db, project, plan.name, content_md)
-    db.commit()
-    db.refresh(project)
-    audit(db, action="project.section_content.save", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          section=plan.name, version_id=version.id if version else None,
-          words=len(content_md.split()))
+    with atomic(db):
+        version = ProjectService().apply_manual_section_text(
+            db, project, plan.name, content_md)
+        db.commit()
+        db.refresh(project)
+        audit(db, action="project.section_content.save", actor=user,
+              target_type="project", target_id=project.id, **_meta(request),
+              section=plan.name, version_id=version.id if version else None,
+              words=len(content_md.split()))
     return SectionVersionOut.from_model(version)
 
 
@@ -446,11 +452,12 @@ def update_section_plan(session_id: str, project_id: str, plan_id: str,
         plan.status = SectionStatus(payload["status"])
         changed.append("status")
     
-    if changed:
-        db.commit()
-        audit(db, action="project.section_plan.update", actor=user,
-              target_type="project", target_id=project.id, **_meta(request),
-              section_plan_id=plan.id, fields=changed)
+    with atomic(db):
+        if changed:
+            db.commit()
+            audit(db, action="project.section_plan.update", actor=user,
+                  target_type="project", target_id=project.id, **_meta(request),
+                  section_plan_id=plan.id, fields=changed)
     return {"id": plan.id, "status": "updated"}
 
 
@@ -465,11 +472,12 @@ def delete_section_plan(session_id: str, project_id: str, plan_id: str,
     if not plan or plan.project_id != project.id:
         raise NotFoundError("План раздела не найден")
     
-    db.delete(plan)
-    db.commit()
-    audit(db, action="project.section_plan.delete", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          section_plan_id=plan_id, name=plan.name)
+    with atomic(db):
+        db.delete(plan)
+        db.commit()
+        audit(db, action="project.section_plan.delete", actor=user,
+              target_type="project", target_id=project.id, **_meta(request),
+              section_plan_id=plan_id, name=plan.name)
 
 
 @router.post("/{session_id}/projects/{project_id}/generate-v2",
@@ -695,29 +703,30 @@ def update_language_policy(
     project = _owned(db, project_id, session_id, user)
     from app.db.models import ProjectLanguagePolicy
     
-    if not project.language_policy:
-        policy = ProjectLanguagePolicy(
-            id=new_id(),
-            project_id=project.id,
-            primary_language=project.language,
-        )
-        db.add(policy)
-    else:
-        policy = project.language_policy
-    
-    if "primary_language" in payload:
-        policy.primary_language = payload["primary_language"]
-    if "allowed_languages" in payload:
-        policy.allowed_languages = payload["allowed_languages"]
-    if "translate_on_approve" in payload:
-        policy.translate_on_approve = payload["translate_on_approve"]
-    if "auto_translate_target" in payload:
-        policy.auto_translate_target = payload["auto_translate_target"]
-    
-    db.commit()
-    audit(db, action="project.language_policy.update", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          fields=list(payload.keys()))
+    with atomic(db):
+        if not project.language_policy:
+            policy = ProjectLanguagePolicy(
+                id=new_id(),
+                project_id=project.id,
+                primary_language=project.language,
+            )
+            db.add(policy)
+        else:
+            policy = project.language_policy
+
+        if "primary_language" in payload:
+            policy.primary_language = payload["primary_language"]
+        if "allowed_languages" in payload:
+            policy.allowed_languages = payload["allowed_languages"]
+        if "translate_on_approve" in payload:
+            policy.translate_on_approve = payload["translate_on_approve"]
+        if "auto_translate_target" in payload:
+            policy.auto_translate_target = payload["auto_translate_target"]
+
+        db.commit()
+        audit(db, action="project.language_policy.update", actor=user,
+              target_type="project", target_id=project.id, **_meta(request),
+              fields=list(payload.keys()))
     return {"status": "updated"}
 
 
@@ -759,11 +768,12 @@ def add_glossary_entry(
         translations=payload.get("translations", {}),
         definition=payload.get("definition"),
     )
-    db.add(entry)
-    db.commit()
-    audit(db, action="project.glossary.add", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          term=entry.term)
+    with atomic(db):
+        db.add(entry)
+        db.commit()
+        audit(db, action="project.glossary.add", actor=user,
+              target_type="project", target_id=project.id, **_meta(request),
+              term=entry.term)
     return {"id": entry.id, "term": entry.term}
 
 
@@ -780,17 +790,18 @@ def update_glossary_entry(
     if not entry or entry.project_id != project.id:
         raise NotFoundError("Термин не найден")
     
-    if "term" in payload:
-        entry.term = payload["term"]
-    if "translations" in payload:
-        entry.translations = payload["translations"]
-    if "definition" in payload:
-        entry.definition = payload["definition"]
-    
-    db.commit()
-    audit(db, action="project.glossary.update", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          entry_id=entry_id, term=entry.term)
+    with atomic(db):
+        if "term" in payload:
+            entry.term = payload["term"]
+        if "translations" in payload:
+            entry.translations = payload["translations"]
+        if "definition" in payload:
+            entry.definition = payload["definition"]
+
+        db.commit()
+        audit(db, action="project.glossary.update", actor=user,
+              target_type="project", target_id=project.id, **_meta(request),
+              entry_id=entry_id, term=entry.term)
     return {"id": entry.id, "term": entry.term}
 
 
@@ -808,11 +819,12 @@ def delete_glossary_entry(
         raise NotFoundError("Термин не найден")
     
     term = entry.term
-    db.delete(entry)
-    db.commit()
-    audit(db, action="project.glossary.delete", actor=user,
-          target_type="project", target_id=project.id, **_meta(request),
-          entry_id=entry_id, term=term)
+    with atomic(db):
+        db.delete(entry)
+        db.commit()
+        audit(db, action="project.glossary.delete", actor=user,
+              target_type="project", target_id=project.id, **_meta(request),
+              entry_id=entry_id, term=term)
 
 
 # --------------------------------------------------------------------------- документы

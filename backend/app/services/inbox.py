@@ -550,7 +550,7 @@ class InboxService:
         return run
 
     def clear_rejected(self, db: Session) -> int:
-        """Очистить каталог rejected (файлы уже записаны в жур��ал)."""
+        """Очистить каталог rejected (файлы уже записаны в журнал)."""
         removed = 0
         if self.rejected_dir.exists():
             for path in sorted(self.rejected_dir.rglob("*"), reverse=True):

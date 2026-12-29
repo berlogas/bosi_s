@@ -32,6 +32,7 @@ from app.db.models import (
     VersionStatus,
     new_id,
 )
+from app.db.session import atomic
 from app.services.generation import normalize_sections, progress
 from app.services.history import HistoryService
 from app.services.pqa_registry import ServiceRegistry, get_registry
@@ -265,19 +266,22 @@ class ProjectService:
 
         # Запускаем агента (передаём проект для динамических порогов качества)
         agent = SectionAgent(registry=self.registry, project=project)
-        version = await agent.generate(
-            db=db,
-            section_plan=plan,
-            project=project,
-            session=session,
-            user=user,
-            question=question,
-            notes=notes,
-            word_target=word_target,
-            use_cache=use_cache,
-            kind=kind,
-        )
-        self._stamp_context(db, project, plan, version)
+        # Сохранение версии и снимка контекста — одна транзакция: без снимка
+        # раздел считался бы устаревшим сразу после генерации.
+        with atomic(db):
+            version = await agent.generate(
+                db=db,
+                section_plan=plan,
+                project=project,
+                session=session,
+                user=user,
+                question=question,
+                notes=notes,
+                word_target=word_target,
+                use_cache=use_cache,
+                kind=kind,
+            )
+            self._stamp_context(db, project, plan, version)
         return version
 
     @staticmethod
@@ -477,18 +481,19 @@ class ProjectService:
                 if plan.notes:
                     question += f" Указания: {plan.notes}"
 
-                version = await agent.generate(
-                    db=db,
-                    section_plan=plan,
-                    project=project,
-                    session=session,
-                    user=user,
-                    question=question,
-                    notes=plan.notes,
-                    word_target=plan.word_target,
-                    use_cache=False,
-                )
-                self._stamp_context(db, project, plan, version)
+                with atomic(db):
+                    version = await agent.generate(
+                        db=db,
+                        section_plan=plan,
+                        project=project,
+                        session=session,
+                        user=user,
+                        question=question,
+                        notes=plan.notes,
+                        word_target=plan.word_target,
+                        use_cache=False,
+                    )
+                    self._stamp_context(db, project, plan, version)
                 results["regenerated"].append(
                     {
                         "section": plan.name,

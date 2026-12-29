@@ -325,6 +325,40 @@ async def test_generate_section_returns_citations(
     assert body["version_id"], "нужна сохранённая версия"
 
 
+async def test_translate_section_switches_current_version(
+    client, researcher, project_id, session_id, docs
+) -> None:
+    body = await _generate_v2(
+        client,
+        researcher,
+        session_id,
+        project_id,
+        section="Discussion",
+        question="Как соотносятся данные?",
+    )
+
+    response = await client.post(
+        f"/api/sessions/{session_id}/projects/{project_id}/section-plans/"
+        f"{body['section_plan_id']}/translate",
+        json={"target_language": "en"},
+        headers=researcher,
+    )
+    assert response.status_code == 200, response.text
+    translated = response.json()
+    assert translated["language"] == "en"
+    assert translated["version_id"] != body["version_id"]
+    assert translated["parent_version_id"] == body["version_id"]
+
+    plans = (
+        await client.get(
+            f"/api/sessions/{session_id}/projects/{project_id}/section-plans",
+            headers=researcher,
+        )
+    ).json()
+    plan = next(p for p in plans if p["id"] == body["section_plan_id"])
+    assert plan["current_version_id"] == translated["version_id"]
+
+
 async def test_discussion_cites_both_data_and_literature(
     client, researcher, project_id, session_id, docs
 ) -> None:

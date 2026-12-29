@@ -171,3 +171,104 @@ async def test_session_document_update_rolls_back_when_touch_fails(
 
     with get_session_factory()() as check_db:
         assert docs_repo.get_document(check_db, document_id).title == "Старое название"
+
+
+async def test_login_rolls_back_token_and_last_login_when_audit_fails(
+    client, admin_user, monkeypatch
+) -> None:
+    import app.api.auth as auth_api
+    from app.db.models import RefreshToken, User
+    from app.db.session import get_session_factory
+
+    with get_session_factory()() as db:
+        user = db.scalar(select(User).where(User.username == "admin"))
+        before_tokens = db.scalar(select(func.count()).select_from(RefreshToken))
+        before_login_at = user.last_login_at
+
+    monkeypatch.setattr(auth_api, "audit", _boom)
+
+    with pytest.raises(RuntimeError):
+        await client.post(
+            "/api/auth/login", json={"username": "admin", "password": "admin-pass-123"}
+        )
+
+    with get_session_factory()() as check_db:
+        assert check_db.scalar(select(func.count()).select_from(RefreshToken)) == before_tokens
+        user = check_db.scalar(select(User).where(User.username == "admin"))
+        assert user.last_login_at == before_login_at
+
+
+async def test_refresh_rolls_back_rotation_when_audit_fails(
+    client, admin_user, monkeypatch
+) -> None:
+    import app.api.auth as auth_api
+    from app.core.security import hash_token
+    from app.db.models import RefreshToken
+    from app.db.session import get_session_factory
+
+    login = await client.post(
+        "/api/auth/login", json={"username": "admin", "password": "admin-pass-123"}
+    )
+    assert login.status_code == 200, login.text
+    refresh_token = login.json()["tokens"]["refresh_token"]
+
+    monkeypatch.setattr(auth_api, "audit", _boom)
+
+    with pytest.raises(RuntimeError):
+        await client.post("/api/auth/refresh", json={"refresh_token": refresh_token})
+
+    with get_session_factory()() as check_db:
+        record = check_db.scalar(
+            select(RefreshToken).where(RefreshToken.token_hash == hash_token(refresh_token))
+        )
+        assert record is not None
+        assert record.revoked_at is None
+
+
+async def test_admin_user_update_rolls_back_when_audit_fails(
+    client, admin, admin_user, monkeypatch
+) -> None:
+    import app.api.admin as admin_api
+    from app.db.models import User
+    from app.db.session import get_session_factory
+
+    with get_session_factory()() as db:
+        user = db.scalar(select(User).where(User.username == "admin"))
+        user_id = user.id
+        old_name = user.full_name
+
+    monkeypatch.setattr(admin_api, "audit", _boom)
+
+    with pytest.raises(RuntimeError):
+        await client.patch(
+            f"/api/admin/users/{user_id}", json={"full_name": "Новое имя"}, headers=admin
+        )
+
+    with get_session_factory()() as check_db:
+        user = check_db.get(User, user_id)
+        assert user.full_name == old_name
+
+
+async def test_session_update_rolls_back_when_audit_fails(
+    client, researcher, session_id, monkeypatch
+) -> None:
+    import app.api.sessions as sessions_api
+    from app.db.models import ResearchSession
+    from app.db.session import get_session_factory
+
+    with get_session_factory()() as db:
+        session = db.get(ResearchSession, session_id)
+        old_title = session.title
+        old_action = session.last_action_type
+
+    monkeypatch.setattr(sessions_api, "audit", _boom)
+
+    with pytest.raises(RuntimeError):
+        await client.patch(
+            f"/api/sessions/{session_id}", json={"title": "Новое имя"}, headers=researcher
+        )
+
+    with get_session_factory()() as check_db:
+        session = check_db.get(ResearchSession, session_id)
+        assert session.title == old_title
+        assert session.last_action_type == old_action

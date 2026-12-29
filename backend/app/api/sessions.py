@@ -45,7 +45,7 @@ from app.db.repositories.users import (
     list_user_sessions,
     touch_session,
 )
-from app.db.session import get_db
+from app.db.session import atomic, get_db
 from app.schemas.api import (
     SessionCreate,
     SessionDetailOut,
@@ -101,17 +101,18 @@ def create_session(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ResearchSession:
-    session = create_research_session(db, user, payload.title)
-    audit(
-        db,
-        action="session.create",
-        actor=user,
-        target_type="session",
-        target_id=session.id,
-        **_meta(request),
-        title=session.title,
-        expires_at=session.expires_at.isoformat(),
-    )
+    with atomic(db):
+        session = create_research_session(db, user, payload.title)
+        audit(
+            db,
+            action="session.create",
+            actor=user,
+            target_type="session",
+            target_id=session.id,
+            **_meta(request),
+            title=session.title,
+            expires_at=session.expires_at.isoformat(),
+        )
     return session
 
 
@@ -141,33 +142,35 @@ def update_session(
     ensure_writable(session)
 
     changed: list[str] = []
-    if payload.title is not None:
-        session.title = payload.title.strip()[:255] or session.title
-        changed.append("title")
-    if payload.active_project_id is not None:
-        session.active_project_id = payload.active_project_id
-        changed.append("active_project_id")
-    if payload.resume_note is not None:
-        session.resume_note = payload.resume_note
-        changed.append("resume_note")
-    if payload.state_snapshot is not None:
-        save_state(db, session, snapshot=payload.state_snapshot, force=True)
-        changed.append("state_snapshot")
-    else:
-        touch_session(db, session, action_type="session.updated", action_label="Обновление сессии")
-    db.commit()
+    with atomic(db):
+        if payload.title is not None:
+            session.title = payload.title.strip()[:255] or session.title
+            changed.append("title")
+        if payload.active_project_id is not None:
+            session.active_project_id = payload.active_project_id
+            changed.append("active_project_id")
+        if payload.resume_note is not None:
+            session.resume_note = payload.resume_note
+            changed.append("resume_note")
+        if payload.state_snapshot is not None:
+            save_state(db, session, snapshot=payload.state_snapshot, force=True)
+            changed.append("state_snapshot")
+        else:
+            touch_session(
+                db, session, action_type="session.updated", action_label="Обновление сессии"
+            )
+        if changed:
+            audit(
+                db,
+                action="session.update",
+                actor=user,
+                target_type="session",
+                target_id=session.id,
+                **_meta(request),
+                fields=changed,
+            )
 
     _keepalive(session.id)
-    if changed:
-        audit(
-            db,
-            action="session.update",
-            actor=user,
-            target_type="session",
-            target_id=session.id,
-            **_meta(request),
-            fields=changed,
-        )
     return session
 
 
@@ -185,24 +188,25 @@ def save_session_state(
     """
     session = get_owned_session(db, session_id, user)
     ensure_writable(session)
-    _, written = save_state(
-        db,
-        session,
-        snapshot=payload.snapshot or None,
-        note=payload.resume_note,
-        action_type=payload.action_type or "session.state",
-        action_label=payload.action_label or "Сохранение состояния",
-        force=payload.force,
-    )
-    if written:
-        audit(
+    with atomic(db):
+        _, written = save_state(
             db,
-            action="session.state_saved",
-            actor=user,
-            target_type="session",
-            target_id=session.id,
-            **_meta(request),
+            session,
+            snapshot=payload.snapshot or None,
+            note=payload.resume_note,
+            action_type=payload.action_type or "session.state",
+            action_label=payload.action_label or "Сохранение состояния",
+            force=payload.force,
         )
+        if written:
+            audit(
+                db,
+                action="session.state_saved",
+                actor=user,
+                target_type="session",
+                target_id=session.id,
+                **_meta(request),
+            )
     _keepalive(session.id)
     return session
 
@@ -216,16 +220,17 @@ def pause(
     db: Session = Depends(get_db),
 ) -> ResearchSession:
     session = get_owned_session(db, session_id, user)
-    pause_session(db, session, note=note)
+    with atomic(db):
+        pause_session(db, session, note=note)
+        audit(
+            db,
+            action="session.pause",
+            actor=user,
+            target_type="session",
+            target_id=session.id,
+            **_meta(request),
+        )
     leases.drop(session.id)
-    audit(
-        db,
-        action="session.pause",
-        actor=user,
-        target_type="session",
-        target_id=session.id,
-        **_meta(request),
-    )
     return session
 
 
@@ -238,16 +243,17 @@ def archive(
     db: Session = Depends(get_db),
 ) -> ResearchSession:
     session = get_owned_session(db, session_id, user)
-    archive_session(db, session, note=note)
+    with atomic(db):
+        archive_session(db, session, note=note)
+        audit(
+            db,
+            action="session.archive",
+            actor=user,
+            target_type="session",
+            target_id=session.id,
+            **_meta(request),
+        )
     leases.drop(session.id)
-    audit(
-        db,
-        action="session.archive",
-        actor=user,
-        target_type="session",
-        target_id=session.id,
-        **_meta(request),
-    )
     return session
 
 
@@ -260,7 +266,8 @@ async def resume(
 ) -> SessionResumeOut:
     """Возврат к работе: реактивация + реконструкция `Docs` из БД + точка возврата."""
     session = get_owned_session(db, session_id, user)
-    reactivate_session(db, session)
+    with atomic(db):
+        reactivate_session(db, session)
 
     from app.services.pqa_registry import get_registry
 

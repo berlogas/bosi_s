@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.core.errors import ForbiddenError, TooManyRequestsError
+from app.core.errors import ConflictError, ForbiddenError, TooManyRequestsError
 from app.core.rate_limit import login_limiter
 from app.core.security import (
     create_access_token,
@@ -25,7 +25,7 @@ from app.db.repositories.users import (
     rotate_refresh_token,
     save_refresh_token,
 )
-from app.db.session import get_db
+from app.db.session import atomic, get_db
 from app.schemas.api import (
     CreateUserRequest,
     LoginRequest,
@@ -90,11 +90,10 @@ async def login(
 
     access = create_access_token(user)
     refresh, refresh_expires = create_refresh_token(user)
-    save_refresh_token(db, user.id, hash_token(refresh), refresh_expires)
-    user.last_login_at = utcnow()
-    db.commit()
-    db.refresh(user)
-    audit(db, action="auth.login", actor=user, **_client_meta(request))
+    with atomic(db):
+        save_refresh_token(db, user.id, hash_token(refresh), refresh_expires)
+        user.last_login_at = utcnow()
+        audit(db, action="auth.login", actor=user, **_client_meta(request))
 
     return LoginResponse(
         user=UserOut.model_validate(user),
@@ -112,15 +111,16 @@ async def refresh_tokens(
 ) -> TokenPair:
     settings = get_settings()
     token_hash = hash_token(payload.refresh_token)
-    record = rotate_refresh_token(db, token_hash)
-    user = db.get(User, record.user_id)
-    if user is None or not user.is_active:
-        raise ForbiddenError("Пользователь недоступен")
+    with atomic(db):
+        record = rotate_refresh_token(db, token_hash)
+        user = db.get(User, record.user_id)
+        if user is None or not user.is_active:
+            raise ForbiddenError("Пользователь недоступен")
 
-    access = create_access_token(user)
-    refresh, refresh_expires = create_refresh_token(user)
-    save_refresh_token(db, user.id, hash_token(refresh), refresh_expires)
-    audit(db, action="auth.refresh", actor=user, **_client_meta(request))
+        access = create_access_token(user)
+        refresh, refresh_expires = create_refresh_token(user)
+        save_refresh_token(db, user.id, hash_token(refresh), refresh_expires)
+        audit(db, action="auth.refresh", actor=user, **_client_meta(request))
     return TokenPair(
         access_token=access,
         refresh_token=refresh,
@@ -130,8 +130,9 @@ async def refresh_tokens(
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(payload: RefreshRequest, request: Request, db: Session = Depends(get_db)) -> None:
-    revoke_refresh_token(db, hash_token(payload.refresh_token))
-    audit(db, action="auth.logout", **_client_meta(request))
+    with atomic(db):
+        revoke_refresh_token(db, hash_token(payload.refresh_token))
+        audit(db, action="auth.logout", **_client_meta(request))
 
 
 @router.post("/register", response_model=UserWithPasswordOut, status_code=status.HTTP_201_CREATED)
@@ -141,12 +142,8 @@ async def register(
     actor: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> User:
-    from app.db.repositories.users import get_user_by_username
-
     if get_user_by_username(db, payload.username):
-        from app.core.errors import ConflictError
-
-        raise ConflictError(f"������������ �{payload.username}� ��� ����������")
+        raise ConflictError(f"Пользователь «{payload.username}» уже существует")
     user = User(
         username=payload.username,
         email=payload.email,
@@ -155,20 +152,19 @@ async def register(
         role=payload.role,
         is_active=True,
     )
-    db.add(user)
-    db.commit()
+    with atomic(db):
+        db.add(user)
+        db.flush()
+        audit(
+            db,
+            action="auth.register",
+            actor=actor,
+            target_type="user",
+            target_id=user.id,
+            **_client_meta(request),
+            username=user.username,
+        )
     db.refresh(user)
-    from app.db.repositories.users import audit
-
-    audit(
-        db,
-        action="auth.register",
-        actor=actor,
-        target_type="user",
-        target_id=user.id,
-        **_client_meta(request),
-        username=user.username,
-    )
     return user
 
 

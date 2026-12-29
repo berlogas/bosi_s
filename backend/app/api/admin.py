@@ -19,7 +19,7 @@ from app.core.security import hash_password, require_admin
 from app.db.models import User
 from app.db.repositories.users import audit, get_user, get_user_by_username
 from app.db.repositories.users import audit_stats as audit_stats_db
-from app.db.session import get_db
+from app.db.session import atomic, get_db
 from app.schemas.api import (
     AuditLogOut,
     BackupCreateRequest,
@@ -86,19 +86,20 @@ def create_user(
         role=payload.role,
         is_active=True,
     )
-    db.add(user)
-    db.commit()
+    with atomic(db):
+        db.add(user)
+        db.flush()
+        audit(
+            db,
+            action="admin.user.create",
+            actor=actor,
+            target_type="user",
+            target_id=user.id,
+            **_client_meta(request),
+            username=user.username,
+            role=user.role.value,
+        )
     db.refresh(user)
-    audit(
-        db,
-        action="admin.user.create",
-        actor=actor,
-        target_type="user",
-        target_id=user.id,
-        **_client_meta(request),
-        username=user.username,
-        role=user.role.value,
-    )
     return user
 
 
@@ -122,42 +123,41 @@ def update_user(
     if not user:
         raise NotFoundError("Пользователь не найден")
     changes: dict[str, Any] = {}
-    if payload.username is not None:
-        new_username = payload.username.strip()
-        if not new_username:
-            raise AppError("Логин не может быть пустым")
-        if new_username != user.username:
-            taken = get_user_by_username(db, new_username)
-            if taken and taken.id != user.id:
-                raise ConflictError(f"Пользователь «{new_username}» уже существует")
-            user.username = new_username
-            changes["username"] = new_username
-    if payload.email is not None:
-        user.email = payload.email
-        changes["email"] = payload.email
-    if payload.full_name is not None:
-        user.full_name = payload.full_name
-        changes["full_name"] = payload.full_name
-    if payload.role is not None:
-        user.role = payload.role
-        changes["role"] = payload.role.value
-    if payload.is_active is not None:
-        user.is_active = payload.is_active
-        changes["is_active"] = payload.is_active
-    if payload.password is not None:
-        user.hashed_password = hash_password(payload.password)
-        changes["password_changed"] = True
-    db.commit()
-    db.refresh(user)
-    audit(
-        db,
-        action="admin.user.update",
-        actor=actor,
-        target_type="user",
-        target_id=user.id,
-        **_client_meta(request),
-        changes=changes,
-    )
+    with atomic(db):
+        if payload.username is not None:
+            new_username = payload.username.strip()
+            if not new_username:
+                raise AppError("Логин не может быть пустым")
+            if new_username != user.username:
+                taken = get_user_by_username(db, new_username)
+                if taken and taken.id != user.id:
+                    raise ConflictError(f"Пользователь «{new_username}» уже существует")
+                user.username = new_username
+                changes["username"] = new_username
+        if payload.email is not None:
+            user.email = payload.email
+            changes["email"] = payload.email
+        if payload.full_name is not None:
+            user.full_name = payload.full_name
+            changes["full_name"] = payload.full_name
+        if payload.role is not None:
+            user.role = payload.role
+            changes["role"] = payload.role.value
+        if payload.is_active is not None:
+            user.is_active = payload.is_active
+            changes["is_active"] = payload.is_active
+        if payload.password is not None:
+            user.hashed_password = hash_password(payload.password)
+            changes["password_changed"] = True
+        audit(
+            db,
+            action="admin.user.update",
+            actor=actor,
+            target_type="user",
+            target_id=user.id,
+            **_client_meta(request),
+            changes=changes,
+        )
     return user
 
 
@@ -174,17 +174,17 @@ def delete_user(
     if user.id == actor.id:
         raise ConflictError("Нельзя удалить самого себя")
     username = user.username
-    db.delete(user)
-    db.commit()
-    audit(
-        db,
-        action="admin.user.delete",
-        actor=actor,
-        target_type="user",
-        target_id=user_id,
-        **_client_meta(request),
-        username=username,
-    )
+    with atomic(db):
+        db.delete(user)
+        audit(
+            db,
+            action="admin.user.delete",
+            actor=actor,
+            target_type="user",
+            target_id=user_id,
+            **_client_meta(request),
+            username=username,
+        )
 
 
 @router.get("/audit", response_model=list[AuditLogOut])
@@ -535,16 +535,17 @@ def inbox_clear_rejected(
     db: Session = Depends(get_db),
 ) -> dict[str, int]:
     """Очистить каталог `rejected` (причины остаются в журнале прогонов)."""
-    removed = InboxService().clear_rejected(db)
-    audit(
-        db,
-        action="admin.inbox.rejected.clear",
-        actor=actor,
-        target_type="inbox",
-        target_id="rejected",
-        **_client_meta(request),
-        removed=removed,
-    )
+    with atomic(db):
+        removed = InboxService().clear_rejected(db)
+        audit(
+            db,
+            action="admin.inbox.rejected.clear",
+            actor=actor,
+            target_type="inbox",
+            target_id="rejected",
+            **_client_meta(request),
+            removed=removed,
+        )
     return {"removed": removed}
 
 
@@ -557,14 +558,15 @@ def inbox_clear_journal(
     """Очистить весь журнал добавления (все прогоны и строки файлов).
 
     Файлы в библиотеке и в папке inbox не трогаются — только записи в БД."""
-    removed = InboxService().clear_journal(db)
-    audit(
-        db,
-        action="admin.inbox.journal.clear",
-        actor=actor,
-        target_type="inbox",
-        target_id="journal",
-        **_client_meta(request),
-        removed=removed,
-    )
+    with atomic(db):
+        removed = InboxService().clear_journal(db)
+        audit(
+            db,
+            action="admin.inbox.journal.clear",
+            actor=actor,
+            target_type="inbox",
+            target_id="journal",
+            **_client_meta(request),
+            removed=removed,
+        )
     return {"removed": removed}

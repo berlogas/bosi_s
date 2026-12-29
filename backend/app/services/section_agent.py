@@ -26,6 +26,7 @@ from app.db.models import (
     VersionStatus,
     new_id,
 )
+from app.db.session import atomic
 from app.services import analyses
 from app.services.generation import (
     GenerationResult,
@@ -874,16 +875,16 @@ class SectionTranslator:
             parent_version_id=version.id,
             created_by=user.id,
         )
-        db.add(new_version)
-        db.commit()
-        # Перевод становится текущей версией раздела: compile_manuscript берёт
-        # material из plan.current_version_id, поэтому без этого переведённый
-        # текст до approve не попал бы в сборку.
-        plan = self.db.get(SectionPlan, version.section_plan_id)
-        if plan is not None:
-            plan.current_version_id = new_version.id
-            plan.status = SectionStatus.review
-            db.commit()
+        with atomic(db):
+            db.add(new_version)
+            db.flush()
+            # Перевод становится текущей версией раздела: compile_manuscript берёт
+            # material из plan.current_version_id, поэтому без этого переведённый
+            # текст до approve не попал бы в сборку.
+            plan = db.get(SectionPlan, version.section_plan_id)
+            if plan is not None:
+                plan.current_version_id = new_version.id
+                plan.status = SectionStatus.review
         return new_version
 
     def _build_translation_prompt(

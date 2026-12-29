@@ -659,29 +659,30 @@ async def generate_section_v2(
         kind=kind,
     )
 
-    touch_session(
-        db,
-        session,
-        action_type="project.generate.v2",
-        action_label=f"Раздел: {section_name}",
-        snapshot={"tab": "projects", "active_project": project.id},
-    )
     # quality_report в модели — это JSON-словарь, а не объект.
     report = version.quality_report or {}
     citations_ok = report.get("citations_ok") if isinstance(report, dict) else None
-    audit(
-        db,
-        action="project.generate.v2",
-        actor=user,
-        target_type="project",
-        target_id=project.id,
-        **_meta(request),
-        section=section_name,
-        version_id=version.id,
-        citations_ok=citations_ok,
-        sources=len(version.citation_map),
-        seconds=version.seconds,
-    )
+    with atomic(db):
+        touch_session(
+            db,
+            session,
+            action_type="project.generate.v2",
+            action_label=f"Раздел: {section_name}",
+            snapshot={"tab": "projects", "active_project": project.id},
+        )
+        audit(
+            db,
+            action="project.generate.v2",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            section=section_name,
+            version_id=version.id,
+            citations_ok=citations_ok,
+            sources=len(version.citation_map),
+            seconds=version.seconds,
+        )
 
     return {
         "version_id": version.id,
@@ -714,27 +715,27 @@ async def translate_section_v2(
     target_language = payload["target_language"]
 
     service = ProjectService()
-    version = await service.translate_section(
-        db,
-        project=project,
-        section_plan_id=plan_id,
-        target_language=target_language,
-        user=user,
-        version_id=version_id,
-    )
-
-    audit(
-        db,
-        action="project.section.translate.v2",
-        actor=user,
-        target_type="project",
-        target_id=project.id,
-        **_meta(request),
-        section_plan_id=plan_id,
-        version_id=version.id,
-        target_language=target_language,
-        source_language=version.source_language,
-    )
+    with atomic(db):
+        version = await service.translate_section(
+            db,
+            project=project,
+            section_plan_id=plan_id,
+            target_language=target_language,
+            user=user,
+            version_id=version_id,
+        )
+        audit(
+            db,
+            action="project.section.translate.v2",
+            actor=user,
+            target_type="project",
+            target_id=project.id,
+            **_meta(request),
+            section_plan_id=plan_id,
+            version_id=version.id,
+            target_language=target_language,
+            source_language=version.source_language,
+        )
 
     return {
         "version_id": version.id,
@@ -1246,27 +1247,28 @@ async def generate_section_async(
                 log.exception("generate-async: ошибка генерации раздела %r", section_name)
                 raise
 
-            touch_session(
-                bg_db,
-                bg_session,
-                action_type="project.generate",
-                action_label=f"Раздел: {section_name}",
-                snapshot={"tab": "projects", "active_project": bg_project.id},
-            )
             report = version.quality_report or {}
             citations_ok = report.get("citations_ok") if isinstance(report, dict) else None
-            audit(
-                bg_db,
-                action="project.generate",
-                actor=bg_user,
-                target_type="project",
-                target_id=bg_project.id,
-                **_meta(request),
-                section=section_name,
-                citations_ok=citations_ok,
-                sources=len(version.citation_map),
-                seconds=version.seconds,
-            )
+            with atomic(bg_db):
+                touch_session(
+                    bg_db,
+                    bg_session,
+                    action_type="project.generate",
+                    action_label=f"Раздел: {section_name}",
+                    snapshot={"tab": "projects", "active_project": bg_project.id},
+                )
+                audit(
+                    bg_db,
+                    action="project.generate",
+                    actor=bg_user,
+                    target_type="project",
+                    target_id=bg_project.id,
+                    **_meta(request),
+                    section=section_name,
+                    citations_ok=citations_ok,
+                    sources=len(version.citation_map),
+                    seconds=version.seconds,
+                )
             return {
                 "version_id": version.id,
                 "section": section_name,

@@ -85,6 +85,8 @@ def _install_office_partition_patch() -> None:
         for el in elements:
             if isinstance(el, Image):
                 image_data = el.metadata.image_data
+                if image_data is None:
+                    continue
                 parsed_media = ParsedMedia(
                     index=media_index,
                     data=image_data,
@@ -113,7 +115,7 @@ def _install_office_partition_patch() -> None:
 
     import paperqa.readers as _pqa_readers
 
-    _pqa_readers.parse_office_doc = parse_office_doc_boasi  # type: ignore[assignment]
+    _pqa_readers.parse_office_doc = parse_office_doc_boasi
 
 
 def parse_text_utf8(
@@ -180,6 +182,6 @@ def install_utf8_parser() -> None:
         return
     import paperqa.readers as pqa_readers
 
-    pqa_readers.parse_text = parse_text_utf8  # type: ignore[assignment]
+    pqa_readers.parse_text = parse_text_utf8
     _install_office_partition_patch()
     _installed = True

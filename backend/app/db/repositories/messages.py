@@ -7,9 +7,10 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import delete, func, literal_column, select
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -19,7 +20,7 @@ from app.db.models import Message, SearchMode, utcnow
 # несколько сообщений часто получают одинаковую метку. Вторичный ключ по UUID
 # был бы произвольным, поэтому опираемся на `rowid` — это порядок вставки
 # (проект работает на SQLite, см. docs/DECISIONS.md).
-_INSERT_ORDER = literal_column("rowid")
+_INSERT_ORDER: Any = literal_column("rowid")
 
 
 def _oldest_first() -> tuple[Any, Any]:
@@ -133,12 +134,8 @@ def list_quick_messages(db: Session, user_id: str, *, limit: int = 50) -> list[M
 
 
 def count_messages(db: Session, session_id: str) -> int:
-    return (
-        int(
-            db.scalar(
-                select(func.count()).select_from(Message).where(Message.session_id == session_id)
-            )
-        )
+    return int(
+        db.scalar(select(func.count()).select_from(Message).where(Message.session_id == session_id))
         or 0
     )
 
@@ -146,13 +143,11 @@ def count_messages(db: Session, session_id: str) -> int:
 def trim_quick_history(db: Session, user_id: str) -> int:
     """Оставить последние `max_quick_history` записей быстрых запросов."""
     limit = get_settings().max_quick_history
-    total = (
-        int(
-            db.scalar(
-                select(func.count())
-                .select_from(Message)
-                .where(Message.user_id == user_id, Message.session_id.is_(None))
-            )
+    total = int(
+        db.scalar(
+            select(func.count())
+            .select_from(Message)
+            .where(Message.user_id == user_id, Message.session_id.is_(None))
         )
         or 0
     )
@@ -171,13 +166,13 @@ def trim_quick_history(db: Session, user_id: str) -> int:
         return 0
     result = db.execute(delete(Message).where(Message.id.in_(keep_ids)))
     db.commit()
-    return int(result.rowcount or 0)
+    return int(cast(CursorResult[Any], result).rowcount or 0)
 
 
 def delete_messages(db: Session, session_id: str) -> int:
     result = db.execute(delete(Message).where(Message.session_id == session_id))
     db.commit()
-    return int(result.rowcount or 0)
+    return int(cast(CursorResult[Any], result).rowcount or 0)
 
 
 def delete_quick_messages(db: Session, user_id: str) -> int:
@@ -186,7 +181,7 @@ def delete_quick_messages(db: Session, user_id: str) -> int:
         delete(Message).where(Message.user_id == user_id, Message.session_id.is_(None))
     )
     db.commit()
-    return int(result.rowcount or 0)
+    return int(cast(CursorResult[Any], result).rowcount or 0)
 
 
 def delete_message(db: Session, message_id: str, *, user_id: str) -> int:

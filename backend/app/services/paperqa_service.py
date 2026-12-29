@@ -62,6 +62,12 @@ from app.services.types import (
 
 log = logging.getLogger(__name__)
 
+
+def _unlink_missing(path: Path) -> None:
+    """Удалить временный файл, если он ещё существует."""
+    path.unlink(missing_ok=True)
+
+
 # Парсинг документов — только в UTF-8: paperqa читает файлы в кодировке
 # локали (cp1251 на Windows), и кириллица превращается в «Р‘РёРѕРјР°ССЃР°».
 install_utf8_parser()
@@ -390,11 +396,11 @@ class PaperQA2Service:
                 log.warning("index_staged: %s не проиндексирован: %s", name, exc)
                 result.failed.append((name, f"{type(exc).__name__}: {exc}"))
                 # Временный файл не проиндексировали — убираем с диска (D6).
-                await anyio.to_thread.run_sync(lambda t=target: t.unlink(missing_ok=True))
+                await anyio.to_thread.run_sync(_unlink_missing, target)
                 continue
             if ref is None:
                 # Дубликат содержимого: временный файл больше не нужен (D6).
-                await anyio.to_thread.run_sync(lambda t=target: t.unlink(missing_ok=True))
+                await anyio.to_thread.run_sync(_unlink_missing, target)
                 result.duplicates.append(
                     DocumentRef(
                         dockey=self._dockey_for_path(target),
@@ -808,7 +814,10 @@ class PaperQA2Service:
         import litellm
 
         try:
-            spec = llm.llm_config.models[0]
+            llm_config = llm.llm_config
+            if llm_config is None:
+                raise AttributeError("llm_config отсутствует")
+            spec = llm_config.models[0]
             call_kwargs = spec.to_litellm_kwargs()
         except AttributeError:  # тестовый двойник без llm_config
             call_kwargs = {"model": llm.name}

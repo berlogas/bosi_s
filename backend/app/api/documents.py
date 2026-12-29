@@ -44,6 +44,12 @@ from app.services.types import DocStatus
 
 log = logging.getLogger("boasi.api.documents")
 
+
+def _unlink_missing(path: Path) -> None:
+    """Удалить файл с диска, не падая на уже отсутствующем."""
+    path.unlink(missing_ok=True)
+
+
 router = APIRouter(
     prefix="/api/admin/documents", tags=["admin-documents"], dependencies=[Depends(require_admin)]
 )
@@ -58,7 +64,7 @@ knowledge_router = APIRouter(prefix="/api/documents", tags=["documents"])
 GLOBAL_CATEGORY = DocumentCategory.global_knowledge
 
 
-def _meta(request: Request) -> dict[str, str | None]:
+def _meta(request: Request) -> dict[str, Any]:
     return {
         "ip": request.client.host if request.client else None,
         "user_agent": request.headers.get("user-agent"),
@@ -167,7 +173,7 @@ def document_knowledge_view(doc: Document) -> GlobalDocumentOut:
 @router.get("", response_model=list[DocumentOut])
 def list_global_documents(
     db: Session = Depends(get_db), category: DocumentCategory | None = None
-) -> list[DocumentOut]:
+) -> list[GlobalDocumentOut]:
     # Только глобальные документы (session_id = NULL) видны всем
     return [
         document_knowledge_view(d)
@@ -183,11 +189,11 @@ def global_stats(db: Session = Depends(get_db)) -> dict[str, Any]:
 # --------------------------------------------------------------------------- запись
 @router.post("/upload", response_model=DocumentBatchResultOut)
 async def upload(
+    request: Request,
     files: list[UploadFile] = File(...),
     tags: str = Form(""),
     force_reindex: bool = Form(False),
     replace: bool = Form(False),
-    request: Request = None,
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> DocumentBatchResultOut:
@@ -217,7 +223,7 @@ async def upload(
             actor=admin,
             target_type="collection",
             target_id="global",
-            **(_meta(request) if request else {}),
+            **_meta(request),
             files=len(files),
             added=len(result.added),
             failed=len(result.failed),
@@ -287,9 +293,9 @@ async def bulk_add(
 
 @router.post("/bulk-upload", response_model=DocumentBatchResultOut)
 async def bulk_upload(
+    request: Request,
     files: list[UploadFile] = File(...),
     tags: str = Form(""),
-    request: Request = None,
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> DocumentBatchResultOut:
@@ -312,7 +318,7 @@ async def bulk_upload(
             actor=admin,
             target_type="collection",
             target_id="global",
-            **(_meta(request) if request else {}),
+            **_meta(request),
             files=len(files),
             added=len(result.added),
             failed=len(result.failed),
@@ -519,7 +525,7 @@ async def clear_all(
     removed = len(documents)
     # При очистке базы файлы больше не нужны (D12).
     for target in targets:
-        await anyio.to_thread.run_sync(lambda target=target: target.unlink(missing_ok=True))
+        await anyio.to_thread.run_sync(_unlink_missing, target)
     await _service().clear_documents()
     audit(
         db,

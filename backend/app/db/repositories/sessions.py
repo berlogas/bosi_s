@@ -196,21 +196,15 @@ def session_summary(db: Session, session: ResearchSession) -> dict[str, Any]:
     from app.db.repositories import documents as docs_repo
 
     session_id = session.id
-    messages = (
-        int(
-            db.scalar(
-                select(func.count()).select_from(Message).where(Message.session_id == session_id)
-            )
-        )
+    messages = int(
+        db.scalar(select(func.count()).select_from(Message).where(Message.session_id == session_id))
         or 0
     )
-    links = (
-        int(
-            db.scalar(
-                select(func.count())
-                .select_from(DocumentLink)
-                .where(DocumentLink.session_id == session_id)
-            )
+    links = int(
+        db.scalar(
+            select(func.count())
+            .select_from(DocumentLink)
+            .where(DocumentLink.session_id == session_id)
         )
         or 0
     )

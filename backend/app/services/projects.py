@@ -133,7 +133,7 @@ class ProjectService:
         kind: SectionKind = SectionKind.standard,
         order: int | None = None,
         word_target: int | None = None,
-        notes: str = "",
+        notes: str | None = "",
         language: str | None = None,
         required: bool = True,
         depends_on: list[str] | None = None,
@@ -158,7 +158,7 @@ class ProjectService:
             word_target=word_target or 500,
             word_min=max(100, (word_target or 500) // 2),
             word_max=(word_target or 500) * 4,
-            notes=notes,
+            notes=notes or "",
             language=language or project.language,
             depends_on=depends_on or [],
             status=SectionStatus.pending,
@@ -532,9 +532,9 @@ class ProjectService:
         plans = project.section_plans
 
         target_lang = language or project.language
-        sections_output = []
-        all_citations = {}  # index -> citation_info
-        warnings = []
+        sections_output: list[dict[str, Any]] = []
+        all_citations: dict[int, dict[str, Any]] = {}  # index -> citation_info
+        warnings: list[str] = []
         total_words = 0
 
         for plan in sorted(plans, key=lambda p: p.order):

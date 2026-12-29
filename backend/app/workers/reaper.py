@@ -15,10 +15,11 @@ import asyncio
 import logging
 import time
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import anyio
 from sqlalchemy import text
+from sqlalchemy.engine import CursorResult, Engine
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -76,7 +77,7 @@ def purge_expired_refresh_tokens() -> int:
             delete(RefreshToken).where(RefreshToken.expires_at < utcnow() - timedelta(days=7))
         )
         db.commit()
-        return int(result.rowcount or 0)
+        return int(cast(CursorResult[Any], result).rowcount or 0)
 
 
 def vacuum_audit(db: Session) -> bool:
@@ -89,8 +90,10 @@ def vacuum_audit(db: Session) -> bool:
     """
     if not get_settings().is_sqlite:
         return False
+    bind = db.get_bind()
+    engine = bind if isinstance(bind, Engine) else bind.engine
     try:
-        with db.get_bind().connect().execution_option(isolation_level="AUTOCOMMIT") as conn:
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
             conn.execute(text("VACUUM"))
     except Exception:  # файл может быть занят — не повод ронять reaper
         log.warning("reaper: VACUUM не выполнен", exc_info=True)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -57,7 +58,7 @@ class VersionTree:
     section_plan_id: str
     section_name: str
     roots: list[VersionNode]
-    all_versions: list[SectionVersion]
+    all_versions: Sequence[SectionVersion]
 
 
 # --------------------------------------------------------------------------- HistoryService
@@ -148,7 +149,7 @@ class HistoryService:
         }
 
         # Изменения терминологии (упрощённо)
-        terminology_changes = {}
+        terminology_changes: dict[str, str] = {}
 
         word_count_delta = to_ver.word_count - from_ver.word_count
 
@@ -191,7 +192,7 @@ class HistoryService:
         """Извлечь номера цитат из текста."""
         import re
 
-        found = set()
+        found: set[int] = set()
         for match in re.finditer(r"\[(\d+(?:\s*[,\-–]\s*\d+)*)\]", text):
             group = match.group(1)
             for part in re.split(r"[,]", group):

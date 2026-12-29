@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
@@ -39,7 +41,7 @@ from app.schemas.api import (
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-def _client_meta(request: Request) -> dict[str, str | None]:
+def _client_meta(request: Request) -> dict[str, Any]:
     return {
         "ip": request.client.host if request.client else None,
         "user_agent": request.headers.get("user-agent"),

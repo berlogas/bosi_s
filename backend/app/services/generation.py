@@ -289,6 +289,8 @@ class GenerationResult:
     extra_warnings: list[str] = field(default_factory=list)
     # Структурированный разбор (пробелы в черновике) — только для draft_analysis.
     analysis: dict[str, Any] | None = None
+    # Стоимость и токены вызова LLM (заполняет SectionAgent).
+    cost_info: dict[str, Any] = field(default_factory=dict)
 
     @property
     def warnings(self) -> list[str]:

@@ -18,10 +18,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 import itertools
 import logging
 import time
 import uuid
+from collections import deque
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -313,6 +315,9 @@ class TaskEventManager:
 
     def __init__(self) -> None:
         self._subscribers: dict[str, asyncio.Queue[Task]] = {}
+        # Последнее состояние задач пользователя для досылки при
+        # переподключении EventSource (`Last-Event-ID`).
+        self._history: dict[str, deque[Task]] = {}
         self._lock = asyncio.Lock()
         # Loop подписчика: нужен, чтобы публиковать из чужих потоков
         # (threadpool anyio), где `asyncio.get_running_loop()` недоступен.
@@ -348,10 +353,29 @@ class TaskEventManager:
         if task.user_id is None:
             return
         async with self._lock:
+            self._remember(task)
             queue = self._subscribers.get(task.user_id)
         if queue is not None:
             with contextlib.suppress(asyncio.QueueFull):
                 queue.put_nowait(task)
+
+    def _remember(self, task: Task) -> None:
+        """Запомнить последнее состояние задачи пользователя для replay."""
+        user_id = task.user_id
+        if user_id is None:
+            return
+        history = self._history.setdefault(user_id, deque(maxlen=100))
+        for index, existing in enumerate(history):
+            if existing.id == task.id:
+                del history[index]
+                break
+        history.append(copy.copy(task))
+
+    async def get_events_since(self, user_id: str, last_seq: int) -> list[Task]:
+        """События пользователя с seq больше last_seq (для Last-Event-ID)."""
+        async with self._lock:
+            events = list(self._history.get(user_id, ()))
+        return sorted((event for event in events if event.seq > last_seq), key=lambda e: e.seq)
 
     def publish_threadsafe(self, task: Task) -> None:
         """Опубликовать событие из любого потока.
@@ -362,6 +386,7 @@ class TaskEventManager:
         из loop-потока — отложенной корутиной, из чужого — через
         `run_coroutine_threadsafe` на loop подписчика.
         """
+        loop: asyncio.AbstractEventLoop | None
         try:
             loop = asyncio.get_running_loop()
             in_loop = True

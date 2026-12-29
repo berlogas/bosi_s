@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import delete, false, func, or_, select
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -268,7 +269,7 @@ def prune_audit(
     if days and days > 0:
         cutoff = utcnow() - timedelta(days=days)
         result = db.execute(delete(AuditLog).where(AuditLog.created_at < cutoff, ~never))
-        removed_age = int(result.rowcount or 0)
+        removed_age = int(cast(CursorResult[Any], result).rowcount or 0)
         db.commit()
 
     if rows_cap and rows_cap > 0:

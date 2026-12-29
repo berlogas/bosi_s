@@ -31,9 +31,10 @@ import os
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from sqlalchemy import delete, func, inspect, select, text
+from sqlalchemy.engine import CursorResult, Engine
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -185,9 +186,7 @@ def tables_for(scope: str) -> tuple[str, ...]:
     return _tables_for(scope)
 
 
-def wipe_paths(
-    settings: Settings, *, include_models: bool = False
-) -> tuple[list[Path], list[Path]]:
+def wipe_paths(settings: Settings, *, include_models: bool = False) -> tuple[list[Path], list[str]]:
     """Каталоги к удалению и каталоги, которые бережём.
 
     Кэш моделей (HF_HOME/TORCH_HOME) лежит внутри data_dir и по умолчанию
@@ -318,7 +317,7 @@ def _delete_rows(db: Session, names: tuple[str, ...]) -> dict[str, int]:
         if table is None or not present.has_table(name):
             continue
         result = db.execute(delete(table))
-        deleted[name] = int(result.rowcount or 0)
+        deleted[name] = int(cast(CursorResult[Any], result).rowcount or 0)
     db.commit()
     return deleted
 
@@ -331,8 +330,10 @@ def _compact_sqlite(settings: Settings, db: Session) -> None:
     """
     if not settings.is_sqlite:
         return
+    bind = db.get_bind()
+    engine = bind if isinstance(bind, Engine) else bind.engine
     try:
-        with db.get_bind().connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
             conn.execute(text("VACUUM"))
     except Exception:  # pragma: no cover - файл может быть заблокирован
         log.warning("VACUUM не выполнен", exc_info=True)

@@ -141,7 +141,7 @@ class CaseResult:
 
     @property
     def grounded_ok(self) -> bool:
-        return bool(self.grounding) and bool(self.grounding.get("ok", True))
+        return self.grounding is not None and bool(self.grounding.get("ok", True))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -186,7 +186,9 @@ def summarize(results: list[CaseResult]) -> dict[str, Any]:
 
     with_expected_answer = [r for r in results if r.answer_miss or r.answer_found]
     with_grounding = [r for r in results if r.grounding is not None]
-    ratios = [float(r.grounding.get("ratio", 1.0)) for r in with_grounding]
+    ratios = [
+        float(r.grounding.get("ratio", 1.0)) for r in with_grounding if r.grounding is not None
+    ]
 
     return {
         "cases": total,

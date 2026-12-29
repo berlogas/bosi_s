@@ -52,7 +52,7 @@ def owned_paths(session_id: str, paths: Iterable[str]) -> list[Path]:
     return result
 
 
-def remove_files(paths: Sequence[str]) -> int:
+def remove_files(paths: Sequence[str | Path]) -> int:
     """Удалить файлы; опустевшие каталоги поднимаем вверх по дереву."""
     removed = 0
     dirs: set[Path] = set()

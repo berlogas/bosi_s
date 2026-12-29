@@ -251,7 +251,9 @@ def build_pqa_settings(app: AppSettings | None = None, **overrides: Any) -> Sett
         "parsing": {
             # оффлайн: без Crossref/Semantic Scholar (иначе — минутные задержки)
             "use_doc_details": not app.offline_mode,
-            "multimodal": MultimodalOptions.ON if app.multimodal else MultimodalOptions.OFF,
+            "multimodal": (
+                MultimodalOptions.ON_WITH_ENRICHMENT if app.multimodal else MultimodalOptions.OFF
+            ),
             "reader_config": {
                 "chunk_chars": app.chunk_chars,
                 "overlap": app.chunk_overlap,

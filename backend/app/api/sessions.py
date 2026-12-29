@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy import select
@@ -63,7 +64,7 @@ router = APIRouter(
 )
 
 
-def _meta(request: Request) -> dict[str, str | None]:
+def _meta(request: Request) -> dict[str, Any]:
     return {
         "ip": request.client.host if request.client else None,
         "user_agent": request.headers.get("user-agent"),

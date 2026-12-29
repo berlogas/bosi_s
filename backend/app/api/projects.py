@@ -30,6 +30,7 @@ from app.db.models import (
     GenerationKind,
     Project,
     ProjectDocRole,
+    ProjectStatus,
     SectionKind,
     SectionPlan,
     SectionStatus,
@@ -77,7 +78,7 @@ router = APIRouter(
 )
 
 
-def _meta(request: Request) -> dict[str, str | None]:
+def _meta(request: Request) -> dict[str, Any]:
     return {
         "ip": request.client.host if request.client else None,
         "user_agent": request.headers.get("user-agent"),
@@ -194,7 +195,7 @@ def patch_project(
             project.target_journal = payload.target_journal[:255]
             changed.append("target_journal")
         if payload.status is not None:
-            project.status = payload.status
+            project.status = ProjectStatus(payload.status)
             changed.append("status")
         if payload.sections is not None:
             ProjectService().set_section_plans(db, project, payload.sections)
@@ -1336,7 +1337,7 @@ def project_generate_eta(
     by_kind: dict[str, list[float]] = {}
     for seconds, kind in rows:
         kind_value = getattr(kind, "value", kind)
-        by_kind.setdefault(str(kind_value), []).append(float(seconds))
+        by_kind.setdefault(str(kind_value), []).append(float(seconds or 0.0))
 
     all_seconds = [s for secs in by_kind.values() for s in secs]
     return {
@@ -1550,7 +1551,8 @@ def check_terminology_consistency(
         if plan.current_version_id:
             version = db.get(SectionVersion, plan.current_version_id)
             if version:
-                terminology = version.quality_report.terminology_consistency
+                quality_report = version.quality_report or {}
+                terminology = quality_report.get("terminology_consistency") or {}
                 for term, translation in terminology.items():
                     issues.append(
                         {
@@ -1691,7 +1693,7 @@ async def pre_generation_check(
 
     # Проверяем доступность источников через RAG
     from app.services.pqa_registry import get_registry
-    from app.services.rag_service import RagFusionService
+    from app.services.rag_service import RagFusionService, SearchMode
 
     registry = get_registry()
     fusion = RagFusionService(registry)
@@ -1702,10 +1704,10 @@ async def pre_generation_check(
 
     session = db.get(ResearchSession, session_id_check)
 
-    sources = []
+    sources: list[dict[str, Any]] = []
     if session:
         sources, _ = await fusion.retrieve(
-            db, query=question, session_id=session.id, mode="hybrid", k=10
+            db, query=question, session_id=session.id, mode=SearchMode.hybrid, k=10
         )
 
     checks = {
@@ -1777,6 +1779,7 @@ def export_project(
     """Экспорт статьи: markdown | docx | zip (в zip — библиография и sources)."""
     project = _owned(db, project_id, session_id, user)
 
+    content: str | bytes
     if fmt is ExportFormat.markdown:
         content = export_service.render_markdown(project)
         media_type = "text/markdown; charset=utf-8"

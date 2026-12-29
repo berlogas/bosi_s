@@ -24,9 +24,10 @@ SSE_URL = "/api/tasks/events"
 
 @pytest.fixture(autouse=True)
 def clean_subscribers():
-    """Глобальный pub/sub не должен протекать между тестами."""
+    """Глобальный pub/sub и буфер replay не должны протекать между тестами."""
     yield
     event_manager._subscribers.clear()
+    event_manager._history.clear()
 
 
 @pytest.fixture
@@ -124,6 +125,70 @@ async def test_sse_accepts_bearer_header(client, researcher_user, finite_stream)
 
     assert response.status_code == 200, body
     assert b'data: {"id": "t-sse"' in body
+
+
+async def test_sse_passes_last_event_id_to_stream(client, researcher_user, monkeypatch) -> None:
+    """Переподключение с Last-Event-ID передаёт last_seq в генератор потока."""
+    user_id, token = await _login(client, "ivanov", "researcher-pass-123")
+
+    seen: list[int | None] = []
+
+    async def finite_with_replay(stream_user_id: str, last_seq: int | None = None):
+        seen.append(last_seq)
+        yield 'data: {"id": "replayed"}\n\n'
+
+    monkeypatch.setattr("app.api.tasks._task_event_stream", finite_with_replay)
+    response, body = await _read_stream(
+        client,
+        f"{SSE_URL}?access_token={token}",
+        user_id,
+        headers={"Last-Event-ID": "1"},
+    )
+
+    assert response.status_code == 200, body
+    assert seen == [1]
+
+
+async def test_event_stream_replays_latest_buffered_snapshot(client, researcher_user):
+    """Прямой проход по генератору: пропущенные события идут до live-потока.
+
+    Регрессия: `_task_event_stream` звал `get_events_since`, которого у
+    менеджера не было, — переподключение EventSource падало с AttributeError.
+    """
+    user_id, _ = await _login(client, "ivanov", "researcher-pass-123")
+    task = Task(
+        id="t-missed",
+        kind="chat",
+        title="пропущенная",
+        status=TaskStatus.running,
+        user_id=user_id,
+        seq=7,
+    )
+    await event_manager.publish(task)
+    task.status = TaskStatus.done
+    task.progress = 100
+    await event_manager.publish(task)
+    other_user_task = Task(
+        id="t-foreign", kind="chat", title="чужая", status=TaskStatus.done, user_id="other", seq=8
+    )
+    await event_manager.publish(other_user_task)
+
+    missed = await event_manager.get_events_since(user_id, 0)
+    assert [(t.id, t.status, t.progress) for t in missed] == [("t-missed", TaskStatus.done, 100)]
+    assert await event_manager.get_events_since(user_id, 7) == []
+
+    stream = tasks_api._task_event_stream(user_id, last_seq=6)
+    try:
+        frame = await stream.__anext__()
+    finally:
+        await stream.aclose()
+
+    assert frame.startswith("id: 7\ndata: ")
+    payload = json.loads(frame.split("data: ", 1)[1])
+    assert payload["id"] == "t-missed"
+    assert payload["status"] == "done"
+    assert payload["progress"] == 100
+    assert "t-foreign" not in frame
 
 
 async def test_sse_does_not_stop_after_first_finished_task(client, researcher_user) -> None:

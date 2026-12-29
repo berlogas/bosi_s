@@ -153,6 +153,17 @@ async def test_reaper_prunes_audit_on_due(monkeypatch) -> None:
     assert second == {"skipped": True}
 
 
+def test_vacuum_audit_actually_executes_on_sqlite(db) -> None:
+    """VACUUM должен реально выполняться, а не падать молча из-за опечатки.
+
+    Ранее вызывался несуществующий `execution_option`, исключение глоталось
+    и возвращалось False — файл БД никогда не сжимался.
+    """
+    from app.workers import reaper as reaper_module
+
+    assert reaper_module.vacuum_audit(db) is True
+
+
 async def test_vacuum_runs_after_prune(monkeypatch) -> None:
     """Удалённые строки должны вернуть место файлу — вызывается VACUUM."""
     from app.workers import reaper as reaper_module

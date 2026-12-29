@@ -262,6 +262,9 @@ class SectionAgent:
 
             log.info(f"SectionAgent: revision needed, feedback: {critique.feedback[:100]}...")
 
+        if final_generation is None:
+            raise RuntimeError("SectionAgent: черновик не был сгенерирован")
+
         # 4. Финализация версии
         elapsed = time.perf_counter() - start_time
         version = self._save_version(
@@ -840,7 +843,10 @@ class SectionTranslator:
             glossary=glossary,
         )
 
-        service = self.registry.session_service(version.session_id)
+        session_id = version.session_id
+        if session_id is None:
+            raise ValueError("Версия раздела не привязана к сессии")
+        service = self.registry.session_service(session_id)
         translated_text, cost_info = await service.complete_with_cost(
             prompt, name="translate_section"
         )

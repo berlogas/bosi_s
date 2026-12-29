@@ -150,8 +150,9 @@ def _expand_group(group: str) -> list[int]:
     for part in group.split(","):
         part = part.strip()
         span = re.match(r"^(\d+)\s*[-–]\s*(\d+)$", part)
+        numbers: list[int]
         if span:
-            numbers = range(int(span.group(1)), int(span.group(2)) + 1)
+            numbers = list(range(int(span.group(1)), int(span.group(2)) + 1))
         elif part.isdigit():
             numbers = [int(part)]
         else:
@@ -203,9 +204,9 @@ def plan_citations(
     label_by_key: dict[str, str] = {}
     # Подписи источников — из текущих версий разделов.
     for entry in citation_entries(project):
-        key = str(entry.get("dockey") or "").strip()
-        if key:
-            label_by_key.setdefault(key, _source_label(entry))
+        cite_key = str(entry.get("dockey") or "").strip()
+        if cite_key:
+            label_by_key.setdefault(cite_key, _source_label(entry))
     order: list[str] = []
     numbers_by_key: dict[str, int] = {}
     old_numbers: dict[str, list[int]] = {}
@@ -408,7 +409,8 @@ def render_docx(project: Project, *, author: str | None = None) -> DocxResult:
 
     document.add_heading(project.title, level=1)
     if project.target_journal:
-        document.add_paragraph(project.target_journal).italic = True
+        journal_paragraph = document.add_paragraph()
+        journal_paragraph.add_run(project.target_journal).italic = True
     if author:
         document.add_paragraph(author)
 

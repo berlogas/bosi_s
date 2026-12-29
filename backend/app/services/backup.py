@@ -118,6 +118,14 @@ class BackupPlan:
     keep: int
     db_exists: bool
 
+    @property
+    def estimated_human(self) -> str:
+        return _human_bytes(self.estimated_bytes)
+
+    @property
+    def free_human(self) -> str | None:
+        return _human_bytes(self.free_bytes) if self.free_bytes else None
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "data_dir": self.data_dir,
@@ -126,9 +134,9 @@ class BackupPlan:
             "source_bytes": self.source_bytes,
             "source_human": _human_bytes(self.source_bytes),
             "estimated_bytes": self.estimated_bytes,
-            "estimated_human": _human_bytes(self.estimated_bytes),
+            "estimated_human": self.estimated_human,
             "free_bytes": self.free_bytes,
-            "free_human": _human_bytes(self.free_bytes) if self.free_bytes else None,
+            "free_human": self.free_human,
             "existing": self.existing,
             "keep": self.keep,
             "db_exists": self.db_exists,
@@ -243,17 +251,16 @@ def plan_backup(settings: Settings | None = None) -> BackupPlan:
 
     db_path = settings.resolved_db_path
     db_exists = bool(db_path and db_path.exists())
+    db_size = db_path.stat().st_size if db_path is not None and db_exists else 0
     if db_exists:
-        source_bytes += db_path.stat().st_size
+        source_bytes += db_size
 
     # Грубая оценка: tar.gz жмёт текст и json лучше, но не в разы — закладываем
     # половину объёма, плюс запас на БД и служебные файлы.
     # ВНИМАНИЕ: скобки обязательны. Без них `+ 1 << 20` — это сдвиг всего
     # выражения на 20 бит (умножение на мегабайт), и оценка улетает в терабайты.
     estimated = (
-        int(source_bytes * 0.5)
-        + (db_path.stat().st_size if db_exists else 0)
-        + (1 << 20)  # запас на манифест и служебные файлы
+        int(source_bytes * 0.5) + db_size + (1 << 20)  # запас на манифест и служебные файлы
     )
 
     free_bytes: int | None

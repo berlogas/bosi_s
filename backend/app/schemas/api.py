@@ -130,12 +130,12 @@ class SessionOut(ORMModel):
         """
         if isinstance(data, ResearchSession):
             owner = data.user
-            if owner is None:
-                data.owner_username = ""
-                data.owner_full_name = None
-            else:
-                data.owner_username = owner.username
-                data.owner_full_name = owner.full_name
+            # Поля вычисляются на лету из связи: в модели ResearchSession их нет,
+            # поэтому mypy не знает про эти атрибуты.
+            data.owner_username = owner.username if owner is not None else ""  # type: ignore[attr-defined]
+            data.owner_full_name = (  # type: ignore[attr-defined]
+                owner.full_name if owner is not None else None
+            )
         return data
 
 

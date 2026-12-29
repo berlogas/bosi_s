@@ -76,11 +76,9 @@ def list_documents(
 
 
 def count_documents(db: Session, session_id: str) -> int:
-    return (
-        int(
-            db.scalar(
-                select(func.count()).select_from(Document).where(Document.session_id == session_id)
-            )
+    return int(
+        db.scalar(
+            select(func.count()).select_from(Document).where(Document.session_id == session_id)
         )
         or 0
     )
@@ -126,12 +124,8 @@ def check_document_limits(
 
 
 def count_projects(db: Session, session_id: str) -> int:
-    return (
-        int(
-            db.scalar(
-                select(func.count()).select_from(Project).where(Project.session_id == session_id)
-            )
-        )
+    return int(
+        db.scalar(select(func.count()).select_from(Project).where(Project.session_id == session_id))
         or 0
     )
 

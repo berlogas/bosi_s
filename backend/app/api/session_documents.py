@@ -76,7 +76,7 @@ router = APIRouter(
 )
 
 
-def _meta(request: Request) -> dict[str, str | None]:
+def _meta(request: Request) -> dict[str, Any]:
     return {
         "ip": request.client.host if request.client else None,
         "user_agent": request.headers.get("user-agent"),
@@ -154,11 +154,11 @@ def list_session_documents(
 @router.post("/{session_id}/documents/upload", response_model=DocumentBatchResultOut)
 async def upload_documents(
     session_id: str,
+    request: Request,
     files: list[UploadFile] = File(...),
     category: DocumentCategory = Form(DocumentCategory.temp_literature),
     tags: str = Form(""),
     replace: bool = Form(False),
-    request: Request = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentBatchResultOut:
@@ -218,7 +218,7 @@ async def upload_documents(
             actor=user,
             target_type="session",
             target_id=session.id,
-            **(_meta(request) if request else {}),
+            **_meta(request),
             files=len(files),
             added=registered,
             failed=len(result.failed),
@@ -235,11 +235,11 @@ async def upload_documents(
 @router.post("/{session_id}/documents/upload-async", response_model=dict)
 async def upload_documents_async(
     session_id: str,
+    request: Request,
     files: list[UploadFile] = File(...),
     category: DocumentCategory = Form(DocumentCategory.temp_literature),
     tags: str = Form(""),
     replace: bool = Form(False),
-    request: Request = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -356,7 +356,7 @@ async def upload_documents_async(
             actor=user,
             target_type="session",
             target_id=session.id,
-            **(_meta(request) if request else {}),
+            **_meta(request),
             files=len(files),
             staged=len(staged),
             task=task.id,

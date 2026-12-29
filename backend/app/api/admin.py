@@ -53,7 +53,7 @@ NEWLINE = chr(10)
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 
-def _client_meta(request: Request) -> dict[str, str | None]:
+def _client_meta(request: Request) -> dict[str, Any]:
     return {
         "ip": request.client.host if request.client else None,
         "user_agent": request.headers.get("user-agent"),

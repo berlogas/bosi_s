@@ -106,7 +106,8 @@ async def _task_event_stream(user_id: str, last_seq: int | None = None) -> Async
 
 @router.get("/events")
 async def task_events(
-    user: User = Depends(require_researcher_sse), request: Request = None
+    request: Request,
+    user: User = Depends(require_researcher_sse),
 ) -> StreamingResponse:
     """SSE-канал для live-прогресса задач вместо поллинга.
 
@@ -121,13 +122,12 @@ async def task_events(
     сервер пришлёт пропущенные события из буфера.
     """
     last_seq = None
-    if request is not None:
-        last_event_id = request.headers.get("last-event-id")
-        if last_event_id:
-            try:
-                last_seq = int(last_event_id)
-            except ValueError:
-                last_seq = None
+    last_event_id = request.headers.get("last-event-id")
+    if last_event_id:
+        try:
+            last_seq = int(last_event_id)
+        except ValueError:
+            last_seq = None
 
     return StreamingResponse(
         _task_event_stream(user.id, last_seq),

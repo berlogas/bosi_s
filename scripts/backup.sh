@@ -174,7 +174,7 @@ if [ -f "$TMP/boasi-manifest.json" ]; then
 fi
 
 log "упаковка"
-( cd "$STAGE" && tar -czf "$OUT_DIR/$OUT_NAME" . ) \
+( cd "$STAGE" && tar_local -czf "$OUT_DIR/$OUT_NAME" . ) \
   || die "не удалось собрать архив $OUT"
 [ -f "$OUT" ] || die "архив не создан: $OUT"
 
@@ -182,7 +182,7 @@ log "упаковка"
 # Снимок внутри есть, живой БД — нет. Если исключения не сработали
 # (бывает у нестандартных tar), узнаем сейчас, а не при аварии.
 log "самопроверка архива"
-LIST="$(tar -tzf "$OUT" 2>/dev/null || true)"
+LIST="$(tar_local -tzf "$OUT" 2>/dev/null || true)"
 [ -n "$LIST" ] || die "архив не читается — скорее всего, он пустой"
 COUNT="$(printf '%s\n' "$LIST" | grep -vc '/$' || true)"
 echo "   файлов в архиве: $COUNT"

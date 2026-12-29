@@ -31,7 +31,7 @@ verify_sha256 "$(cd "$(dirname "$ARCHIVE")" && pwd)" "$(basename "$ARCHIVE")" \
 
 # ------------------------------------------------------------ 2. распаковка
 log "распаковка во временный каталог"
-tar -xzf "$ARCHIVE" -C "$CHECK_DIR" || die "архив не распаковывается"
+tar_local -xzf "$ARCHIVE" -C "$CHECK_DIR" || die "архив не распаковывается"
 
 # снимок кладём на место БД — так же, как это делает restore.sh
 rm -f "$CHECK_DIR/boasi.sqlite3-wal" "$CHECK_DIR/boasi.sqlite3-shm"

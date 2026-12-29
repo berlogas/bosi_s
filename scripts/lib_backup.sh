@@ -36,6 +36,15 @@ host_path() {
   if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi
 }
 
+# GNU tar в Git Bash принимает «C:/...» за удалённый хост (rsh) и падает с
+# «Cannot connect to C:». Для локальных архивов с буквой диска нужен
+# --force-local; на системах без этой опции (BSD tar) работаем как раньше.
+if tar --force-local --version >/dev/null 2>&1; then
+  tar_local() { tar --force-local "$@"; }
+else
+  tar_local() { tar "$@"; }
+fi
+
 # ------------------------------------------------------------------ python
 # Windows и Linux различаются путём к интерпретатору в venv.
 pick_python() {
@@ -65,7 +74,9 @@ env_value() {
 # делает app.config._abs_path), иначе путь «теряется» при смене CWD.
 resolve_data_dir() {
   local raw dir
-  raw="$(env_value DATA_DIR "./data")"
+  # Явный DATA_DIR в окружении важнее .env: так бэкапом можно управлять из
+  # cron/тестов, не редактируя конфиг платформы.
+  raw="${DATA_DIR:-$(env_value DATA_DIR "./data")}"
   case "$raw" in
     /*|[A-Za-z]:[\\/]*) dir="$raw" ;;
     *) dir="$BOASI_ROOT/${raw#./}" ;;

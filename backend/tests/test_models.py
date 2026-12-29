@@ -284,6 +284,55 @@ def test_alembic_upgrade_head_matches_models(tmp_path) -> None:
     engine.dispose()
 
 
+def test_alembic_repairs_legacy_projects_fk_and_temp_tables(tmp_path) -> None:
+    """Legacy-БД (create_all + style_guide без FK) чинится без потери данных."""
+    from alembic.config import Config
+    from sqlalchemy import create_engine
+
+    from alembic import command
+    from app.db.session import schema_drift
+
+    backend_dir = Path(__file__).resolve().parents[1]
+    engine = create_engine(f"sqlite:///{(tmp_path / 'legacy.sqlite3').as_posix()}", future=True)
+    cfg = Config(str(backend_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+
+    with engine.begin() as connection:
+        cfg.attributes["connection"] = connection
+        command.upgrade(cfg, "add_order_to_project")
+        # Так выглядела dev-БД после create_all: колонка есть, FK нет.
+        connection.execute(
+            text("ALTER TABLE projects ADD COLUMN style_guide_document_id VARCHAR(36)")
+        )
+        # И мусор от прерванной batch-миграции.
+        connection.execute(text("CREATE TABLE _alembic_tmp_audit_log (id VARCHAR(36))"))
+        connection.execute(
+            text(
+                "INSERT INTO projects (id, session_id, title, status, sections, "
+                'created_at, updated_at, language, style_guide_document_id, "order") '
+                "VALUES ('p1', 's1', 'Статья', 'planning', '[]', "
+                "'2026-01-01 00:00:00', '2026-01-01 00:00:00', 'ru', NULL, 0)"
+            )
+        )
+
+    with engine.begin() as connection:
+        cfg.attributes["connection"] = connection
+        command.upgrade(cfg, "head")
+
+    inspector = inspect(engine)
+    assert "_alembic_tmp_audit_log" not in inspector.get_table_names()
+    fks = inspector.get_foreign_keys("projects")
+    assert any("style_guide_document_id" in (fk["constrained_columns"] or []) for fk in fks)
+    indexes = {index["name"] for index in inspector.get_indexes("projects")}
+    assert {"ix_projects_session_id", "ix_projects_style_guide_document_id"} <= indexes
+    assert schema_drift(engine) == []
+
+    with engine.connect() as connection:
+        row = connection.execute(text("SELECT title, language FROM projects WHERE id = 'p1'")).one()
+    assert row == ("Статья", "ru")
+    engine.dispose()
+
+
 def test_schema_drift_reports_missing_tables(tmp_path) -> None:
     from sqlalchemy import create_engine
 

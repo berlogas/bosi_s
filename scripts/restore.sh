@@ -70,7 +70,7 @@ verify_sha256 "$ARCHIVE_DIR" "$ARCHIVE_NAME" \
 
 # ------------------------------------------------------- 2. состав архива
 log "состав архива"
-CONTENTS="$(tar -tzf "$ARCHIVE" 2>/dev/null || true)"
+CONTENTS="$(tar_local -tzf "$ARCHIVE" 2>/dev/null || true)"
 [ -n "$CONTENTS" ] || die "архив не читается (битый gzip?)"
 COUNT="$(printf '%s\n' "$CONTENTS" | grep -vc '/$' || true)"
 echo "   файлов в архиве: $COUNT"
@@ -80,7 +80,7 @@ if printf '%s\n' "$CONTENTS" | grep -q '\.backup-snapshot\.sqlite3$'; then HAS_D
 
 show_manifest() {
   local m
-  m="$(tar -xzOf "$ARCHIVE" ./boasi-manifest.json 2>/dev/null || true)"
+  m="$(tar_local -xzOf "$ARCHIVE" ./boasi-manifest.json 2>/dev/null || true)"
   [ -n "$m" ] || { echo "   манифеста нет (бэкап снят старой версией скрипта)"; return 0; }
   printf '%s' "$m" | "$(path_for_native "$(pick_python)")" -c '
 import json, sys
@@ -172,7 +172,7 @@ has_current() {
 if has_current; then
   log "страховочная копия текущих данных -> $SAFETY"
   if [ "$MODE" = "local" ]; then
-    tar -czf "$SAFETY" -C "$(dirname "$RESTORE_PATH")" "$(basename "$RESTORE_PATH")" \
+    tar_local -czf "$SAFETY" -C "$(dirname "$RESTORE_PATH")" "$(basename "$RESTORE_PATH")" \
       || warn "страховочную копию сделать не удалось — продолжаю"
   else
     docker run --rm -v "$RESTORE_PATH:/data:ro" -v "$(host_path "$SAFETY_DIR"):/backup" \
@@ -188,7 +188,7 @@ if [ "$MODE" = "local" ]; then
   # скрытые файлы тоже: .install-state.json важен для bootstrap
   find "$RESTORE_PATH" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
   log "распаковываю $ARCHIVE_NAME"
-  tar -xzf "$ARCHIVE" -C "$RESTORE_PATH"
+  tar_local -xzf "$ARCHIVE" -C "$RESTORE_PATH"
 else
   docker volume inspect "$RESTORE_PATH" >/dev/null 2>&1 \
     || { log "создаю том $RESTORE_PATH"; docker volume create "$RESTORE_PATH" >/dev/null; }

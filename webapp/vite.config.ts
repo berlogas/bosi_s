@@ -19,6 +19,28 @@ export default defineConfig({
   build: {
     // Предупреждение, если чанк больше 500 КБ — нужно делать код-сплиттинг
     chunkSizeWarningLimit: 500,
+    rolldownOptions: {
+      output: {
+        // Ленивый редактор разделов тянет CodeMirror (~626 КБ одним куском).
+        // Делим его на два чанка, которые грузятся параллельно только при
+        // открытии редактора: ядро редактора и языковые пакеты Markdown/HTML.
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            {
+              name: 'codemirror-lang',
+              priority: 2,
+              test: /node_modules[\\/](@codemirror[\\/]lang-|@lezer[\\/](markdown|javascript|html|css))/,
+            },
+            {
+              name: 'codemirror-core',
+              priority: 1,
+              test: /node_modules[\\/](@codemirror[\\/]|@lezer[\\/]|@uiw[\\/])/,
+            },
+          ],
+        },
+      },
+    },
   },
   server: {
     proxy: {

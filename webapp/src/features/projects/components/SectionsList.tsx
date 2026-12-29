@@ -8,12 +8,17 @@ import {
   IconHistory,
   IconSparkles,
 } from '@tabler/icons-react'
-import { useState, useEffect, useRef } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef } from 'react'
 import { useSectionPlans, useGenerateSectionV2, useSaveSectionContent } from '../hooks'
 import { SectionHistoryView } from './SectionHistoryView'
 import { EmptySectionsState } from './EmptyState'
 import { GenerateResultView } from './GenerateResultView'
-import { CodeMirrorSection } from './CodeMirrorSection'
+
+// CodeMirror — самая тяжёлая часть вкладки «Проекты»; грузим её только при
+// открытии редактора раздела, а не вместе со всем списком проектов.
+const CodeMirrorSection = lazy(() =>
+  import('./CodeMirrorSection').then((m) => ({ default: m.CodeMirrorSection })),
+)
 import type {
   AnswerSource,
   ProjectOut,
@@ -174,17 +179,25 @@ function SectionPlanItem(props: SectionPlanItemProps) {
             </Button>
           </Group>
           {/* Текст раздела: серверная версия или несохранённая правка. */}
-          <CodeMirrorSection
-            name={plan.name}
-            value={value}
-            readOnly={readOnly}
-            isDirty={dirty}
-            onChange={function (next: string) {
-              setDrafts(function (current) {
-                return { ...current, [plan.id]: next }
-              })
-            }}
-          />
+          <Suspense
+            fallback={
+              <Text size="sm" c="dimmed">
+                Загрузка редактора…
+              </Text>
+            }
+          >
+            <CodeMirrorSection
+              name={plan.name}
+              value={value}
+              readOnly={readOnly}
+              isDirty={dirty}
+              onChange={function (next: string) {
+                setDrafts(function (current) {
+                  return { ...current, [plan.id]: next }
+                })
+              }}
+            />
+          </Suspense>
           {genResult && genResult.planId === plan.id && (
             <Stack gap="xs">
               <Text fw={500}>Результат генерации</Text>

@@ -10,6 +10,7 @@ import {
   AppShellNavbar,
   Badge,
   Box,
+  Burger,
   Button,
   Center,
   Divider,
@@ -26,9 +27,9 @@ import {
   IconSun,
   IconUser,
 } from '@tabler/icons-react'
-import { Suspense } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 
 import { client } from '../../api/client'
 import { RouteErrorBoundary } from '../../components/RouteErrorBoundary'
@@ -85,9 +86,17 @@ function SystemStatus() {
 }
 
 /**
- * Десктопный header.
+ * Header приложения; на мобильной ширине показывает кнопку меню.
  */
-function DesktopHeader({ bootPending }: { bootPending: boolean }) {
+function DesktopHeader({
+  bootPending,
+  navOpened,
+  onToggleNav,
+}: {
+  bootPending: boolean
+  navOpened: boolean
+  onToggleNav: () => void
+}) {
   const { colorScheme, setColorScheme } = useMantineColorScheme()
 
   const toggleTheme = () => {
@@ -108,6 +117,13 @@ function DesktopHeader({ bootPending }: { bootPending: boolean }) {
     >
       <Group gap="sm" justify="space-between" w="100%" style={{ alignItems: 'center' }}>
         <Group gap="sm">
+          <Burger
+            opened={navOpened}
+            onClick={onToggleNav}
+            hiddenFrom="sm"
+            size="sm"
+            aria-label="Меню навигации"
+          />
           <Title
             order={4}
             style={{
@@ -166,6 +182,13 @@ function DesktopHeader({ bootPending }: { bootPending: boolean }) {
 export function AppLayout() {
   const { user } = useAuth()
   const bootPending = useAuth((state) => state.status === 'boot')
+  const [navOpened, setNavOpened] = useState(false)
+  const location = useLocation()
+
+  // На мобильном навигация — выезжающая панель: после перехода закрываем её.
+  useEffect(() => {
+    setNavOpened(false)
+  }, [location.pathname])
   // Путь текущей сессии — из хука, а не из хранилища: пункт меню должен
   // реагировать на смену сессии, а не читать его один раз при отрисовке.
   const currentSessionPath = useCurrentSessionPath()
@@ -177,11 +200,15 @@ export function AppLayout() {
       <AppShell
         style={{ height: '100%' }}
         header={{ height: 56 }}
-        navbar={{ width: 260, breakpoint: 'xs' }}
+        navbar={{ width: 260, breakpoint: 'sm', collapsed: { mobile: !navOpened } }}
         padding="md"
       >
-        {/* Десктопный header */}
-        <DesktopHeader bootPending={bootPending} />
+        {/* Header с бургером для мобильной ширины */}
+        <DesktopHeader
+          bootPending={bootPending}
+          navOpened={navOpened}
+          onToggleNav={() => setNavOpened((open) => !open)}
+        />
 
         <AppShellNavbar id="main-nav" p="md">
           <Box style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>

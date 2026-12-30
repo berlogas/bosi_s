@@ -30,6 +30,9 @@ jobs:
       - name: Установка зависимостей
         run: npm ci
 
+      - name: Аудит зависимостей (npm audit)
+        run: npm audit
+
       - name: Типы API не устарели
         run: npm run codegen:check
 

@@ -3,7 +3,7 @@ PY ?= .venv/Scripts/python.exe
 PYTHON ?= .venv/Scripts/python      # Linux/macOS
 BACKEND := backend
 
-.PHONY: help venv install test test-integration lint format warm-embedding run migrate models up down logs backup backup-verify backup-config restore restore-list pull-models reindex reindex-all profile metrics health bootstrap reset-plan reset-data reset-users reset-all
+.PHONY: help venv install test test-cov test-integration lint format warm-embedding run migrate models up down logs backup backup-verify backup-config restore restore-list pull-models reindex reindex-all profile metrics health bootstrap reset-plan reset-data reset-users reset-all
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -16,6 +16,9 @@ install: ## установить зависимости
 
 test: ## тесты backend (без сети)
 	cd $(BACKEND) && ../$(PY) -m pytest -q
+
+test-cov: ## тесты backend с покрытием (порог 80%, см. pyproject.toml)
+	cd $(BACKEND) && ../$(PY) -m pytest -q --cov=app --cov-report=term-missing
 
 test-integration: ## интеграционные тесты с живым Ollama (медленные, минуты)
 	cd $(BACKEND) && ../$(PY) -m pytest -m integration -q

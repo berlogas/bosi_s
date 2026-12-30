@@ -26,6 +26,12 @@ scenario/
 backend/.ruff_cache/
 backend/.pytest_cache/
 backend/.hf-cache/
+backend/.coverage
+backend/htmlcov/
+backend/coverage.xml
+.coverage
+htmlcov/
+coverage.xml
 .run/
 logs/
 

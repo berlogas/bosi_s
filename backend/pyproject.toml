@@ -16,6 +16,16 @@ filterwarnings = [
 addopts = "-m 'not integration'"
 markers = ["integration: требует живого Ollama (медленные тесты)"]
 
+[tool.coverage.run]
+source = ["app"]
+
+[tool.coverage.report]
+# Порог по итогам полного прогона backend-тестов (сейчас ~84%).
+# Снижать нельзя: новые сервисы и роуты должны покрываться тестами.
+fail_under = 80
+show_missing = true
+skip_covered = true
+
 [tool.mypy]
 python_version = "3.11"
 files = ["app"]

@@ -99,5 +99,8 @@ npm run codegen
 Чтобы гонять e2e против живого API — уберите моки из спеки: Vite
 проксирует `/api` на `localhost:8000`.
 
-CI: `.github/workflows/webapp.yml` (codegen:check → lint → format →
+Полная проверка из корня репозитория: `make check` (backend и webapp; E2E и
+аудит зависимостей запускаются отдельно).
+
+CI: `.github/workflows/webapp.yml` (audit → codegen:check → lint → format →
 typecheck → test → e2e → build).

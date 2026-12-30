@@ -62,17 +62,15 @@ python -m venv .venv
 # или: .venv/bin/python -m pip install -r backend/requirements.lock   # Linux/macOS
 ```
 
-Запуск тестов и линтера:
+Полная проверка перед коммитом (backend: ruff, mypy, pytest с покрытием ≥80%;
+webapp: codegen, ESLint, Prettier, tsc, Vitest, сборка):
 
 ```bash
-cd backend
-.venv/Scripts/python.exe -m pytest -q
-.venv/Scripts/python.exe -m ruff check app tests
-
-cd webapp
-npm test
-npm run test:e2e
+make check
 ```
+
+Отдельно: `make audit` (pip-audit и npm audit) и E2E в браузере —
+`cd webapp && npm run test:e2e`.
 
 Подробнее о запуске — [docs/LAUNCH.md](docs/LAUNCH.md).
 

@@ -3,7 +3,7 @@ PY ?= .venv/Scripts/python.exe
 PYTHON ?= .venv/Scripts/python      # Linux/macOS
 BACKEND := backend
 
-.PHONY: help venv install test test-cov test-integration lint format audit audit-backend audit-webapp warm-embedding run migrate models up down logs backup backup-verify backup-config restore restore-list pull-models reindex reindex-all profile metrics health bootstrap reset-plan reset-data reset-users reset-all
+.PHONY: help venv install test test-cov test-integration lint format check check-backend check-webapp audit audit-backend audit-webapp warm-embedding run migrate models up down logs backup backup-verify backup-config restore restore-list pull-models reindex reindex-all profile metrics health bootstrap reset-plan reset-data reset-users reset-all
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -29,6 +29,22 @@ lint: ## статическая проверка (ruff check + format --check)
 
 format: ## форматирование backend (ruff format)
 	$(PY) -m ruff format $(BACKEND)/app $(BACKEND)/tests $(BACKEND)/scripts
+
+check: ## полная проверка перед коммитом: backend и webapp (как в CI)
+	$(MAKE) check-backend
+	$(MAKE) check-webapp
+
+check-backend: lint ## backend: ruff, mypy, тесты с покрытием (порог 80%)
+	cd $(BACKEND) && ../$(PY) -m mypy app
+	cd $(BACKEND) && ../$(PY) -m pytest -q --cov=app --cov-report=term-missing
+
+check-webapp: ## webapp: codegen, ESLint, Prettier, tsc, Vitest, сборка
+	cd webapp && npm run codegen:check
+	cd webapp && npm run lint
+	cd webapp && npm run format:check
+	cd webapp && npm run typecheck
+	cd webapp && npm test
+	cd webapp && npm run build
 
 audit: audit-backend audit-webapp ## аудит зависимостей backend и webapp
 

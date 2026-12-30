@@ -4,6 +4,8 @@
 #   ./scripts/backup.sh                    -> backups/boasi-YYYYmmdd-HHMMSS.tar.gz
 #   ./scripts/backup.sh out.tar.gz         -> свой путь
 #   CONFIG_BACKUP=1 ./scripts/backup.sh    -> ещё и .env (SECRET_KEY) отдельным файлом
+#       ВНИМАНИЕ: это секрет в открытом виде (chmod 600 лишь на Unix):
+#       храните отдельно от архивов, не коммитьте и удаляйте лишнюю копию.
 #   MODELS_BACKUP=1 ./scripts/backup.sh    -> ещё и модели Ollama (много гигабайт)
 #   KEEP_BACKUPS=14 ./scripts/backup.sh    -> оставить 14 последних архивов
 #   BOASI_MODE=local|docker ./scripts/backup.sh   -> принудительный выбор режима

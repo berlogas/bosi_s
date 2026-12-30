@@ -10,13 +10,20 @@
 
 ```bash
 # В Docker-режиме (start-docker.bat / docker compose):
+# команду запускайте из корня проекта, где лежит docker-compose.yml
 docker compose exec backend python scripts/create_admin.py <логин>
 # Логин: admin
-# Пароль: не короче 8 символов
+# Пароль: не короче 8 символов (спросит интерактивно)
 
 # В классическом запуске без Docker (если есть Makefile):
 # make create-admin
 ```
+
+Пароль лучше вводить интерактивно: аргумент `--password` и переменная
+`ADMIN_PASSWORD` остаются в истории команд и логах запуска. Если пароль
+пришлось задать неинтерактивно (например, при `make bootstrap` в CI),
+смените его после первого входа во вкладке «Пользователи» или командой
+`scripts/create_admin.py`/`scripts/reset_password.py`.
 
 Войдите на <http://127.0.0.1:5173> → вкладка «Администрирование».
 
@@ -463,6 +470,9 @@ scripts\start-docker.bat logs webapp   # логи интерфейса
 bash scripts/backup.sh
 
 # Сохранить ещё и .env (с SECRET_KEY) отдельным файлом
+# ⚠️ Файл backups/boasi-*.env — это секрет в открытом виде: храните его
+# отдельно от архивов данных, не коммитьте и не пересылайте в незащищённом
+# канале; после переноса на сервер удалите лишнюю копию.
 CONFIG_BACKUP=1 bash scripts/backup.sh
 
 # Сохранить ещё и модели Ollama (много гигабайт)
@@ -514,13 +524,18 @@ bash scripts/restore.sh backups/boasi-YYYYmmdd-HHMMSS.tar.gz --target ./data-res
 
 ### 10.5. Администратор и пользователи в Docker
 
-Создание админа и сброс пароля делаются внутри контейнера backend:
+Создание админа и сброс пароля делаются внутри контейнера backend.
+Команды `docker compose` выполняйте из корня проекта (где лежит
+`docker-compose.yml`):
 
 ```cmd
 docker compose exec backend python scripts/create_admin.py <логин>
 docker compose exec backend python scripts/reset_password.py <логин>
 docker compose exec backend python scripts/reset_password.py --list
 ```
+
+После создания администратора с временным или переданным в командной строке
+паролем смените его при первом входе (вкладка «Пользователи» → «Новый пароль»).
 
 ### 10.6. Где лежат данные
 

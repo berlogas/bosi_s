@@ -1,0 +1,39 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /webapp
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      webapp-minor-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  # Python-зависимости: Dependabot обновляет прямые пины в requirements.txt;
+  # после принятия PR нужно вручную пересобрать requirements.lock и прогнать
+  # make audit (pip-audit проверяет именно lock).
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      backend-minor-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # Цепочка ограничений: fhlmi 1.12.1 требует litellm 1.109.0, а тот —
+      # huggingface-hub<2.0; transformers>=5.25 требует huggingface-hub>=2.4.
+      - dependency-name: transformers
+        versions: ['>=5.25.0']
+      - dependency-name: huggingface-hub
+        versions: ['>=2.0.0']

@@ -1,0 +1,19 @@
+# Опциональные локальные хуки перед коммитом.
+# Установка: pip install pre-commit && pre-commit install
+# Полная проверка перед пушем всё равно остаётся за `make check`
+# (pre-commit не запускает mypy, pytest и сборку webapp).
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.10
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+        files: ^backend/(app|tests|scripts)/.*\.py$
+      - id: ruff-format
+        files: ^backend/(app|tests|scripts)/.*\.py$
+
+  - repo: https://github.com/rbubley/mirrors-prettier
+    rev: v3.9.9
+    hooks:
+      - id: prettier
+        files: ^webapp/(src|e2e)/.*\.(ts|tsx|css)$

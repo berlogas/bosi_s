@@ -72,6 +72,14 @@ make check
 Отдельно: `make audit` (pip-audit и npm audit) и E2E в браузере —
 `cd webapp && npm run test:e2e`.
 
+Опционально быстрые хуки перед коммитом (ruff и prettier для изменённых
+файлов; mypy, тесты и сборку не заменяют):
+
+```bash
+pip install pre-commit
+pre-commit install
+```
+
 Подробнее о запуске — [docs/LAUNCH.md](docs/LAUNCH.md).
 
 Тесты не ходят в сеть: LLM подменяется заглушкой, эмбеддинги локальные.

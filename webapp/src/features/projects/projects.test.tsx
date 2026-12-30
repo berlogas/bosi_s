@@ -7,7 +7,7 @@
  * разбор черновика, выгрузку и режим архива.
  */
 
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -420,6 +420,63 @@ describe('вкладка Проекты', () => {
         ),
       ).toBe(true),
     )
+  })
+
+  it('свободные документы (>50) виртуализируются и долистываются до последнего', async () => {
+    const documents = Array.from({ length: 60 }, (_, index) => ({
+      ...DOC,
+      id: `d-${index + 1}`,
+      dockey: `dockey-${index + 1}`,
+      docname: `doc-${index + 1}`,
+      title: `Документ ${String(index + 1).padStart(2, '0')}`,
+    }))
+    // jsdom не считает layout: задаём размеры окна виртуализатора вручную.
+    const clientHeight = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockReturnValue(300)
+    const clientWidth = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockReturnValue(800)
+
+    try {
+      mockApi(
+        baseRoutes({
+          'GET /api/sessions/s-1/documents': documents,
+        }).routes,
+      )
+      renderApp()
+      await waitForProject()
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Документы проекта' }),
+      )
+      expect(await screen.findByText(/Свободно: 60/)).toBeInTheDocument()
+
+      const firstRow = await screen.findByText('Документ 01')
+      expect(firstRow).toBeInTheDocument()
+      // В DOM только видимая часть списка и overscan, а не все 60 строк.
+      expect(screen.queryByText('Документ 60')).not.toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: 'Привязать' }).length).toBeLessThan(
+        60,
+      )
+
+      const scrollContainer = firstRow.closest(
+        'div[style*="overflow: auto"]',
+      ) as HTMLElement | null
+      expect(scrollContainer).not.toBeNull()
+      // Высота прокрутки в jsdom нулевая — задаём её под общий размер строк.
+      Object.defineProperty(scrollContainer!, 'scrollHeight', {
+        configurable: true,
+        value: 60 * 50,
+      })
+      scrollContainer!.scrollTop = 59 * 50
+      fireEvent.scroll(scrollContainer!)
+
+      expect(await screen.findByText('Документ 60')).toBeInTheDocument()
+    } finally {
+      clientHeight.mockRestore()
+      clientWidth.mockRestore()
+    }
   })
 
   it('разбор черновика: пробелы списком', async () => {

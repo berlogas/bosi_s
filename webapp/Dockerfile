@@ -1,11 +1,12 @@
 # boasi_s webapp — React + Vite (dev-сервер внутри Docker)
-FROM node:20-alpine
+# Node 24 нужен Vitest 5 (^22.12 || ^24 || >=26), как и в CI.
+FROM node:24-alpine
 
 WORKDIR /app
 
 # Ставим зависимости first (кеш слоя не инвалидируется при изменении кода)
 COPY package.json package-lock.json ./
-RUN npm install
+RUN npm ci
 
 COPY . .
 

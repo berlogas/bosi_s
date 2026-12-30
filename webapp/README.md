@@ -21,6 +21,9 @@ openapi/        # снимок спецификации бэкенда (гене
 
 ## Команды
 
+Нужен Node.js `^22.12.0 || ^24.0.0 || >=26.0.0` (в CI и Docker — Node 24):
+требование Vitest 5 и Vite 8, на Node 20 установка ругается `EBADENGINE`.
+
 ```bash
 npm ci            # установка
 npm run dev       # dev-сервер (проксирует /api → http://localhost:8000)
